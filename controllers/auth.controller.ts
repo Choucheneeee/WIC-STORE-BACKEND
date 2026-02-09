@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import { db } from '../db.1';
+import { db } from '../db';
+
 
 const JWT_SECRET = "SUPER_SECRET_KEY";
 
@@ -9,27 +10,54 @@ const JWT_SECRET = "SUPER_SECRET_KEY";
 // ✅ REGISTER
 export const register = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
 
-    // hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const { full_name, email, password, confirmPassword } = req.body;
+
+    // ✅ Validation
+    if (!full_name || !email || !password || !confirmPassword) {
+      return res.status(400).json({
+        message: "All fields are required"
+      });
+    }
+
+    if (password !== confirmPassword) {
+      return res.status(400).json({
+        message: "Passwords do not match"
+      });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({
+        message: "Password must be at least 6 characters"
+      });
+    }
+
+    // ✅ Hash password
+    const hashedPassword = await bcrypt.hash(password, 12);
 
     await db.query(
-      'INSERT INTO users (email, password) VALUES (?, ?)',
-      [email, hashedPassword]
+      'INSERT INTO users (full_name, email, password) VALUES (?, ?, ?)',
+      [full_name, email, hashedPassword]
     );
 
-    res.status(201).json({ message: 'User created ✅' });
+    res.status(201).json({
+      message: "User created successfully ✅"
+    });
 
   } catch (error: any) {
 
     if (error.code === 'ER_DUP_ENTRY') {
-      return res.status(400).json({ message: 'Email already exists' });
+      return res.status(400).json({
+        message: "Email already exists"
+      });
     }
 
-    res.status(500).json({ message: 'Server error' });
+    res.status(500).json({
+      message: "Server error"
+    });
   }
 };
+
 
 
 // ✅ LOGIN

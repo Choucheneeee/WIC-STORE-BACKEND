@@ -1,31 +1,30 @@
 {
   "name": "wic-doctor1",
   "version": "1.0.0",
-  "main": "server.ts",
+  "main": "dist/server.js",
   "scripts": {
-    "start": "ts-node server.ts",
-    "dev": "nodemon --exec ts-node server.ts",
-    "build": "tsc",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "prisma generate && tsc",
+    "start": "node dist/server.js",
+    "dev": "ts-node-dev --respawn --transpile-only src/server.ts"
   },
   "author": "aziz ben brahim",
   "license": "ISC",
-  "description": "",
   "dependencies": {
+    "@prisma/client": "5.15.0",
     "bcrypt": "^6.0.0",
-    "dotenv": "^17.2.3",
-    "ejs": "^4.0.1",
+    "dotenv": "^17.2.4",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
-    "mysql2": "^3.16.3",
-    "path": "^0.12.7"
+    "mysql2": "^3.16.3"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
+    "@types/dotenv": "^6.1.1",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^25.2.0",
-    "ts-node": "^10.9.2",
+    "@types/node": "^25.2.3",
+    "prisma": "5.15.0",
+    "ts-node-dev": "^2.0.0",
     "typescript": "^5.9.3"
   }
 }

@@ -1,0 +1,56 @@
+import express from 'express';
+import authRoutes from './routes/auth.routes';  // Remove .js
+import { PrismaClient } from '@prisma/client';
+
+const app = express();
+const PORT = 9876;
+
+const prisma = new PrismaClient({
+  log: ['query', 'info', 'warn', 'error']
+});
+
+app.use(express.json());
+app.use('/api/auth', authRoutes);
+
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.json({ 
+    status: 'healthy',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Prisma test endpoint
+app.get('/api/prisma-test', async (req, res) => {
+  try {
+    const userCount = await prisma.user.count();
+    
+    res.json({
+      success: true,
+      message: 'Prisma is working!',
+      counts: {
+        users: userCount
+      }
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+app.get('/', (req, res) => {
+  res.send('✅ Server is running!');
+});
+
+// Graceful shutdown
+process.on('SIGINT', async () => {
+  await prisma.$disconnect();
+  console.log('Prisma disconnected');
+  process.exit(0);
+});
+
+app.listen(PORT, () => {
+  console.log(`🚀 Server running at http://localhost:${PORT}`);
+});

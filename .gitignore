@@ -109,3 +109,7 @@ test-results/
 *.tmp
 *.old
 *.orig
+
+/prisma/generated/prisma
+
+/prisma/generated/prisma

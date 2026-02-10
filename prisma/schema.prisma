@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         Int         @id @default(autoincrement())
+  email      String      @unique @db.VarChar(255)
+  password   String      @db.VarChar(255)
+  updated_at DateTime?   @map("updated_at")
+  created_at DateTime    @default(now()) @map("created_at")
+  user_type  String      @db.VarChar(50) @default("adminstore")
+  phone      String      @db.VarChar(20)
+  
+  // Relations
+  adminstores AdminStore[]
+  employees   Employee[]
+  
+  @@map("user")
+}
+
+model Store {
+  id            Int        @id @default(autoincrement())
+  name          String     @db.VarChar(255)
+  address       String?    @db.VarChar(255)
+  phone         String?    @db.VarChar(25)
+  adminstore_id Int
+  created_at    DateTime   @default(now()) @map("created_at")
+  update_at     DateTime   @default(now()) @map("update_at")
+  latitude      Float?
+  longitude     Float?
+  
+  // Relations
+  adminstore AdminStore @relation(fields: [adminstore_id], references: [id])
+  employees  Employee[]
+  
+  @@map("store")
+}
+
+model Employee {
+  id        Int     @id @default(autoincrement())
+  nom       String  @db.VarChar(70)
+  prenom    String  @db.VarChar(70)
+  position  String? @db.VarChar(150)
+  store_id  Int
+  is_active Boolean @default(true)
+  user_id   Int
+  
+  // Relations
+  store Store @relation(fields: [store_id], references: [id])
+  user  User  @relation(fields: [user_id], references: [id])
+  
+  @@map("employee")
+}
+
+model AdminStore {
+  id      Int    @id @default(autoincrement())
+  nom     String @db.VarChar(70)
+  prenom  String @db.VarChar(70)
+  user_id Int
+  email   String @db.VarChar(150)
+  
+  // Relations
+  user   User   @relation(fields: [user_id], references: [id])
+  stores Store[]
+  
+  @@map("adminstore")
+}

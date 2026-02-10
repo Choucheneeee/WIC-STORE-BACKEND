@@ -2,7 +2,7 @@ import express from 'express';
 import authRoutes from './routes/auth.routes';
 
 const app = express();
-const PORT = 3000;
+const PORT = 9876;
 
 app.use(express.json()); // VERY IMPORTANT
 

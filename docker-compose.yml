@@ -11,6 +11,8 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    networks:
+      - wic-store-network  # ADD THIS
 
   phpmyadmin:
     image: phpmyadmin/phpmyadmin
@@ -23,6 +25,8 @@ services:
       MYSQL_ROOT_PASSWORD: H@iGhT_Str0ng_Pass!92
     depends_on:
       - mysql
+    networks:
+      - wic-store-network  # ADD THIS
 
   app:
     build: .
@@ -31,15 +35,17 @@ services:
       - "3100:9876"
     environment:
       DATABASE_URL: "mysql://root:H@iGhT_Str0ng_Pass!92@mysql:3306/wic-store"
-      PRISMA_CLIENT_ENGINE_TYPE: "library"  # ADD THIS LINE
+      PRISMA_CLIENT_ENGINE_TYPE: "library"
       NODE_ENV: production
       PORT: 9876
-    # Remove these volumes for production build
-    # volumes:
-    #   - .:/app
-    #   - /app/node_modules
     depends_on:
       - mysql
+    networks:
+      - wic-store-network  # ADD THIS
 
 volumes:
   mysql_data:
+
+networks:
+  wic-store-network:
+    external: true  # ADD THIS ENTIRE SECTION

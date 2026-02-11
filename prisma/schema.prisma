@@ -8,18 +8,15 @@ datasource db {
 }
 
 model User {
-  id         Int         @id @default(autoincrement())
-  email      String      @unique @db.VarChar(255)
-  password   String      @db.VarChar(255)
-  updated_at DateTime?   @map("updated_at")
-  created_at DateTime    @default(now()) @map("created_at")
-  user_type  String      @db.VarChar(50) @default("adminstore")
-  phone      String      @db.VarChar(20)
-  
-  // Relations
+  id          Int          @id @default(autoincrement())
+  email       String       @unique @db.VarChar(255)
+  password    String       @db.VarChar(255)
+  updated_at  DateTime?    @map("updated_at")
+  created_at  DateTime     @default(now()) @map("created_at")
+  user_type   String       @default("adminstore") @db.VarChar(50)
   adminstores AdminStore[]
   employees   Employee[]
-  
+
   @@map("user")
 }
 
@@ -33,11 +30,10 @@ model Store {
   update_at     DateTime   @default(now()) @map("update_at")
   latitude      Float?
   longitude     Float?
-  
-  // Relations
-  adminstore AdminStore @relation(fields: [adminstore_id], references: [id])
-  employees  Employee[]
-  
+  employees     Employee[]
+  adminstore    AdminStore @relation(fields: [adminstore_id], references: [id])
+
+  @@index([adminstore_id], map: "store_adminstore_id_fkey")
   @@map("store")
 }
 
@@ -49,24 +45,23 @@ model Employee {
   store_id  Int
   is_active Boolean @default(true)
   user_id   Int
-  
-  // Relations
-  store Store @relation(fields: [store_id], references: [id])
-  user  User  @relation(fields: [user_id], references: [id])
-  
+  store     Store   @relation(fields: [store_id], references: [id])
+  user      User    @relation(fields: [user_id], references: [id])
+
+  @@index([store_id], map: "employee_store_id_fkey")
+  @@index([user_id], map: "employee_user_id_fkey")
   @@map("employee")
 }
 
 model AdminStore {
-  id      Int    @id @default(autoincrement())
-  nom     String @db.VarChar(70)
-  prenom  String @db.VarChar(70)
+  id      Int     @id @default(autoincrement())
+  nom     String  @db.VarChar(70)
+  prenom  String  @db.VarChar(70)
   user_id Int
-  email   String @db.VarChar(150)
-  
-  // Relations
-  user   User   @relation(fields: [user_id], references: [id])
-  stores Store[]
-  
+  phone   String  @db.VarChar(20)
+  user    User    @relation(fields: [user_id], references: [id])
+  stores  Store[]
+
+  @@index([user_id], map: "adminstore_user_id_fkey")
   @@map("adminstore")
 }

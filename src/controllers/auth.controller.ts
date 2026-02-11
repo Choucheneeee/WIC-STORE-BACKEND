@@ -3,29 +3,23 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 
-// Simple PrismaClient
 const prisma = new PrismaClient();
-
 const JWT_SECRET = process.env.JWT_SECRET || "SUPER_SECRET_KEY";
 
 // ✅ REGISTER
 export const register = async (req: Request, res: Response) => {
   try {
-    const { email, password, confirmPassword, phone } = req.body;
+    const { email, password, name, prenom, phone } = req.body;
 
+    console.log('Registration data received:', req.body);
+    
     // ✅ Validation
-    if (!email || !password || !confirmPassword || !phone) {
+    if (!email || !password || !phone) {
       return res.status(400).json({
-        message: "Email, password, confirmPassword, and phone are required"
+        message: "Email, password, and phone are required"
       });
     }
-
-    if (password !== confirmPassword) {
-      return res.status(400).json({
-        message: "Passwords do not match"
-      });
-    }
-
+    
     if (password.length < 6) {
       return res.status(400).json({
         message: "Password must be at least 6 characters"
@@ -46,13 +40,22 @@ export const register = async (req: Request, res: Response) => {
     // ✅ Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Create user
+    // Create user (NO phone - it's in AdminStore now)
     const user = await prisma.user.create({
       data: {
         email,
         password: hashedPassword,
-        phone,
         user_type: 'adminstore'
+      }
+    });
+
+    // Create adminstore WITH phone (phone is now here)
+    const adminstore = await prisma.adminStore.create({
+      data: {
+        nom: name,
+        prenom: prenom,
+        user_id: user.id,
+        phone: phone
       }
     });
 
@@ -61,8 +64,13 @@ export const register = async (req: Request, res: Response) => {
       user: {
         id: user.id,
         email: user.email,
-        phone: user.phone,
         user_type: user.user_type
+      },
+      adminstore: {
+        id: adminstore.id,
+        nom: adminstore.nom,
+        prenom: adminstore.prenom,
+        phone: adminstore.phone
       }
     });
 
@@ -76,7 +84,8 @@ export const register = async (req: Request, res: Response) => {
     }
 
     res.status(500).json({
-      message: "Server error"
+      message: "Server error",
+      error: error.message
     });
   }
 };
@@ -86,9 +95,12 @@ export const login = async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
 
-    // Find user
+    // Find user with adminstore
     const user = await prisma.user.findFirst({
-      where: { email }
+      where: { email },
+      include: {
+        adminstores: true
+      }
     });
 
     if (!user) {
@@ -105,6 +117,9 @@ export const login = async (req: Request, res: Response) => {
         message: 'Invalid credentials' 
       });
     }
+
+    // Get adminstore (where phone is now stored)
+    const adminstore = user.adminstores[0];
 
     // Create token
     const token = jwt.sign(
@@ -123,15 +138,21 @@ export const login = async (req: Request, res: Response) => {
       user: {
         id: user.id,
         email: user.email,
-        phone: user.phone,
         user_type: user.user_type
-      }
+      },
+      adminstore: adminstore ? {
+        id: adminstore.id,
+        nom: adminstore.nom,
+        prenom: adminstore.prenom,
+        phone: adminstore.phone
+      } : null
     });
 
-  } catch (error) {
+  } catch (error: any) {
     console.error('Login error:', error);
     res.status(500).json({ 
-      message: 'Server error' 
+      message: 'Server error',
+      error: error.message 
     });
   }
 };

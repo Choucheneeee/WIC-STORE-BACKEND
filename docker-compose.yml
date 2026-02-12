@@ -28,7 +28,7 @@ services:
     networks:
       - wic-store-network  # ADD THIS
 
-  app:
+  app: 
     build: .
     container_name: node_app
     ports:

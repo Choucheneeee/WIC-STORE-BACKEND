@@ -26,14 +26,17 @@ model Store {
   address       String?    @db.VarChar(255)
   phone         String?    @db.VarChar(25)
   adminstore_id Int
+  categorie_id  Int
   created_at    DateTime   @default(now()) @map("created_at")
   update_at     DateTime   @default(now()) @map("update_at")
   latitude      Float?
   longitude     Float?
   employees     Employee[]
   adminstore    AdminStore @relation(fields: [adminstore_id], references: [id])
+  categorie     Categorie @relation(fields: [categorie_id], references: [id])
 
   @@index([adminstore_id], map: "store_adminstore_id_fkey")
+  @@index([categorie_id], map: "categorie_id_fkey")
   @@map("store")
 }
 
@@ -64,4 +67,14 @@ model AdminStore {
 
   @@index([user_id], map: "adminstore_user_id_fkey")
   @@map("adminstore")
+}
+
+
+model Categorie {
+  id Int @id @default(autoincrement())
+  nom String @db.VarChar(70)
+  description String @db.VarChar(230)
+
+  stores      Store[]
+  @@map("categorie")
 }

@@ -98,9 +98,9 @@ export const login = async (req: Request, res: Response) => {
     // Find user with adminstore
     const user = await prisma.user.findFirst({
       where: { email },
-      include: {
-        adminstores: true
-      }
+        include: {
+          adminstores: true
+        }
     });
 
     if (!user) {
@@ -126,7 +126,8 @@ export const login = async (req: Request, res: Response) => {
       { 
         id: user.id,
         email: user.email,
-        user_type: user.user_type
+        user_type: user.user_type,
+        adminstore:adminstore.id
       },
       JWT_SECRET,
       { expiresIn: '7d' }

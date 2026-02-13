@@ -74,12 +74,12 @@ try {
         console.log('\n🎉 SUCCESS! Prisma is working correctly!');
         await prisma.$disconnect();
         process.exit(0);
-      } catch (pushError) {
+      } catch (pushError:any) {
         console.error('❌ Failed to push schema:', pushError.message);
         process.exit(1);
       }
     })
-    .catch((err) => {
+    .catch((err:any) => {
       console.error('❌ Database connection failed:', err.message);
       console.log('\n💡 Troubleshooting:');
       console.log('1. Make sure MySQL is running: docker-compose up -d mysql');
@@ -87,7 +87,7 @@ try {
       console.log('3. Wait for MySQL to fully start (10-20 seconds)');
       process.exit(1);
     });
-} catch (err) {
+} catch (err:any) {
   console.error('❌ Failed to import PrismaClient:', err.message);
   console.log('\n💡 Try running: npx prisma generate');
   process.exit(1);

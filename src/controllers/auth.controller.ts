@@ -98,9 +98,9 @@ export const login = async (req: Request, res: Response) => {
     // Find user with adminstore
     const user = await prisma.user.findFirst({
       where: { email },
-      include: {
-        adminstores: true
-      }
+        include: {
+          adminstores: true
+        }
     });
 
     if (!user) {

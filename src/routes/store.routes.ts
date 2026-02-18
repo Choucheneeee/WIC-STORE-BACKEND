@@ -1,9 +1,10 @@
 import { Router } from 'express';
-import { createStore } from '../controllers/store.controller.js';
+import { createStore } from '../controllers/store.controller';
+import { Authprotect } from "../middleware/auth.middleware";
 
 const router = Router();
 
-router.post("/createStore", createStore);
+router.post("/createStore", Authprotect, createStore);
 
 
 

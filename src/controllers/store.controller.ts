@@ -12,7 +12,7 @@ export const createStore = async (req:Request, res:Response) => {
     const { name, address,adminstore_id,latitude,longitude,phone  } = req.body;
 
 
-    console.log("req.bodyyyy",req.body);
+    console.log("req.bodyyyyyyyy",req.body);
     console.log("adminstore_id",adminstore_id)
 
     const categorie_id=1
@@ -51,16 +51,15 @@ export const createStore = async (req:Request, res:Response) => {
 
 
    res.status(201).json({
-      message: "Store created successfully ✅",
-      store: {
-        id: store.id,
-        name:store.name,
-        is_active: store.is_active,
-        phone: store.phone,
-        address:store.address
-
-      }
-  })
+  message: "Store created successfully ✅",
+  store: {
+    id: store.id,
+    name: store.name,
+    is_active: true, // default
+    phone: store.phone,
+    address: store.address
+  }
+})
 }
   catch (error:any){
    res.status(500).json({
@@ -69,5 +68,3 @@ export const createStore = async (req:Request, res:Response) => {
     });
 }
     }
-
-

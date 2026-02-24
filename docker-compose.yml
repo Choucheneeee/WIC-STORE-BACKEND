@@ -43,6 +43,7 @@ services:
       DATABASE_URL: "mysql://root:H@iGhT_Str0ng_Pass!92@mysql:3306/wic-store"
       PORT: 9876
       NODE_ENV: development
+      JWT_SECRET: AZERTYY&&É&8348182189DNxxxxDDD%%%asxcfjyeesdrrAAA
     depends_on:
       - mysql
     networks:

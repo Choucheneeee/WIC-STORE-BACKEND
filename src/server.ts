@@ -2,6 +2,7 @@ import express from 'express';
 import authRoutes from './routes/auth.routes'; 
 import storeRoutes from './routes/store.routes'; 
 import { PrismaClient } from '@prisma/client';
+import { errorHandler } from "./middleware/error.middleware";
 
 const app = express();
 const PORT = 9876;
@@ -13,8 +14,25 @@ const prisma = new PrismaClient({
 app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use("/api/store", storeRoutes);
+app.use(errorHandler);
 
+app.get('/api/hotreload', async (req, res) => {
+  try {
+    res.json({
+      success: true,
+      message: 'Prisma is workingZZZZZZZZZZZZZZZZZZZZZsssssssssssssssssssssZZZZ!',
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  } finally {
+    await prisma.$disconnect();
+  }
+});
 
+app.use(errorHandler);
 // Health check endpoint
 app.get('/health', (req, res) => {
   res.json({ 

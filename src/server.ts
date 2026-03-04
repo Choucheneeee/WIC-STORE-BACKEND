@@ -3,7 +3,7 @@ import authRoutes from './routes/auth.routes';
 import storeRoutes from './routes/store.routes'; 
 import { PrismaClient } from '@prisma/client';
 import { errorHandler } from "./middleware/error.middleware";
-
+import templatesRoutes from './routes/templates.route';
 const app = express();
 const PORT = 9876;
 
@@ -14,6 +14,7 @@ const prisma = new PrismaClient({
 app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use("/api/store", storeRoutes);
+app?.use('/api/templates', templatesRoutes);
 app.use(errorHandler);
 
 app.get('/api/hotreload', async (req, res) => {

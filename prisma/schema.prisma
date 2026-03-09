@@ -96,6 +96,7 @@ model Template {
   preview_image String?  @db.VarChar(500)
   thumbnail     String?  @db.VarChar(500)
   json_config   Json
+  demo_data     Json?
   version       String   @default("1.0.0") @db.VarChar(20)
   author        String   @default("WIC-STORE") @db.VarChar(100)
   tags          Json?

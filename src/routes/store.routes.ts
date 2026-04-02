@@ -5,7 +5,7 @@ import { Authprotect } from "../middleware/auth.middleware";
 
 const router = Router();
 
-router.post("/createStore", Authprotect, createStore);
+router.post("/createStore", createStore);
 
 
 

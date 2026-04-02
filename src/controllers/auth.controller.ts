@@ -157,3 +157,10 @@ export const login = async (req: Request, res: Response) => {
     });
   }
 };
+
+// logout
+export const logout = async (req: Request, res: Response) => {
+  // Optional: blacklist the token here if you maintain a token store
+  res.json({ message: 'Logout successful' });
+};
+

@@ -3,9 +3,11 @@ import authRoutes from './routes/auth.routes';
 import storeRoutes from './routes/store.routes'; 
 import { PrismaClient } from '@prisma/client';
 import { errorHandler } from "./middleware/error.middleware";
-
+import cors from "cors";
 const app = express();
 const PORT = 9876;
+
+
 
 const prisma = new PrismaClient({
   log: ['query', 'info', 'warn', 'error']

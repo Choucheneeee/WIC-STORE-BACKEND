@@ -6,14 +6,13 @@ const prisma = new PrismaClient();
 
 export const createStore = async (req: AuthRequest, res: Response) => {
   try {
-    const { name, address, latitude, longitude, phone } = req.body;
-
-    if (!name || !address) {
+    const { name, address, ville, description, latitude, longitude, phone } = req.body;
+    if (!name || !address || !ville || !description) {
       return res.status(400).json({
-        message: "Name and address are required",
+        message: "Name, address, ville, and description are required",
       });
     }
-
+    console.log("User ID from JWT:", req); // Debug: Check user ID from JWT
     // 🔐 user jey men JWT middleware
     const userId = req.user?.id;
 
@@ -50,11 +49,14 @@ export const createStore = async (req: AuthRequest, res: Response) => {
       data: {
         name,
         address,
+        ville,
+        description,
         adminstore: { connect: { id: existAdminStore.id } },
         categorie: { connect: { id: categorie_id } },
         latitude,
         longitude,
         phone,
+       
       },
     });
 
@@ -66,9 +68,13 @@ export const createStore = async (req: AuthRequest, res: Response) => {
         is_active: store.is_active,
         phone: store.phone,
         address: store.address,
+       
+      
       },
     });
   } catch (error: any) {
-    throw error; // let error middleware handle it
+    console.error("createStore error:", error);
+    return res.status(500).json({ message: "Server error", error: error.message });
+  
   }
 };

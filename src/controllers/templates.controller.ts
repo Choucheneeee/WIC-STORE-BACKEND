@@ -1,4 +1,4 @@
-import { Response } from "express";
+import { Request,Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { AuthRequest } from "../middleware/auth.middleware";
 
@@ -20,11 +20,14 @@ export const getTemplates = async (req: Request, res: Response) => {
 
 export const getTemplateById = async (req: Request, res: Response) => {
   const { id } = req.params;
+
+  
+  if (!id || Array.isArray(id)) {
+    return res.status(400).json({ message: "ID invalide" });
+  }
   try {
-    const template = await prisma.template.findUnique({
-      where: { id },
-      include: { category: true },
-    });
+    const template = await prisma.template.findUnique({ where: { id } });
+
     if (!template) {
       return res.status(404).json({ message: "Template non trouvé" });
     }

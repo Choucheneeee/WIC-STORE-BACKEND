@@ -39,7 +39,6 @@ export const getTemplateById = async (req: Request, res: Response) => {
 };
 export const createtemplate = async (req: AuthRequest, res: Response) => {
   try {
-    // Vérifier que l'utilisateur est admin
 
 
     // Extraire les données du corps de la requête

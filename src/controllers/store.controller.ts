@@ -1,60 +1,66 @@
-import { Response } from "express";
+import e, { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { AuthRequest } from "../middleware/auth.middleware";
+import jwt from "jsonwebtoken";
 
 const prisma = new PrismaClient();
 
 export const createStore = async (req: AuthRequest, res: Response) => {
   try {
-    const { name, address, latitude, longitude, phone } = req.body;
+    const { name, address, ville, description, latitude, longitude, phone, categorie_id } = req.body;
 
-    if (!name || !address) {
+    // Validate required fields
+    if (!name || !address || !ville || !description || !categorie_id) {
       return res.status(400).json({
-        message: "Name and address are required",
+        message: "Name, address, ville, description and categorie_id are required",
       });
     }
 
-    // 🔐 user jey men JWT middleware
-    const userId = req.user?.id;
+    // Extract token and user ID (your existing logic is fine)
+    const token = req.header("Authorization")?.replace("Bearer ", "");
+    let userId: number | null = null;
+    if (token) {
+      try {
+        const decoded: any = jwt.verify(token, process.env.JWT_SECRET || "SUPER_SECRET_KEY");
+        userId = decoded.id;
+      } catch (err) {
+        console.error("Token verification failed:", err);
+        return res.status(401).json({ message: "Invalid token" });
+      }
+    }
 
     if (!userId) {
-      return res.status(401).json({
-        message: "Unauthorized",
-      });
+      return res.status(401).json({ message: "Unauthorized" });
     }
 
-    // Nlawjou adminStore mta3 user
+    // Find the admin store for this user
     const existAdminStore = await prisma.adminStore.findFirst({
       where: { user_id: userId },
     });
-
     if (!existAdminStore) {
-      return res.status(400).json({
-        message: "Admin store not found for this user",
-      });
+      return res.status(400).json({ message: "Admin store not found for this user" });
     }
 
-    const categorie_id = 1;
-
+    // Verify the category exists
     const existCategorie = await prisma.categorie.findFirst({
-      where: { id: categorie_id },
+      where: { id: Number(categorie_id) },
     });
-
     if (!existCategorie) {
-      return res.status(400).json({
-        message: "Category not found",
-      });
+      return res.status(400).json({ message: "Category not found" });
     }
 
+    // Create the store
     const store = await prisma.store.create({
       data: {
         name,
         address,
-        adminstore: { connect: { id: existAdminStore.id } },
-        categorie: { connect: { id: categorie_id } },
-        latitude,
-        longitude,
+        ville,
+        description,
         phone,
+        latitude: latitude ? parseFloat(latitude) : null,
+        longitude: longitude ? parseFloat(longitude) : null,
+        adminstore: { connect: { id: existAdminStore.id } },
+        categorie: { connect: { id: Number(categorie_id) } },
       },
     });
 
@@ -69,6 +75,93 @@ export const createStore = async (req: AuthRequest, res: Response) => {
       },
     });
   } catch (error: any) {
-    throw error; // let error middleware handle it
+    console.error("createStore error:", error);
+    return res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
+
+export const mystore = async (req: AuthRequest, res: Response) => {
+  try {
+    const token = req.header("Authorization")?.replace("Bearer ", "");
+    let userId: number | null = null;
+    if (token) {
+      try {
+        const decoded: any = jwt.verify(token, process.env.JWT_SECRET || "SUPER_SECRET_KEY");
+        userId = decoded.id;
+      } catch (err) {
+        console.error("Token verification failed:", err);
+        return res.status(401).json({ message: "Invalid token" });
+      }
+    }
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const existAdminStore = await prisma.adminStore.findFirst({
+      where: { user_id: userId },
+    });
+    if (!existAdminStore) {
+      return res.status(400).json({ message: "Admin store not found for this user" });
+    }
+
+    // ✅ Use findMany to get all stores (not just first)
+    const stores = await prisma.store.findMany({
+      where: { adminstore_id: existAdminStore.id },
+      include: {
+        categorie: true,
+      },
+    });
+
+    // Return array (empty array if none)
+    return res.json(stores);
+  } catch (error) {
+    console.error("mystore error:", error);
+    return res.status(500).json({ message: "Server error", error: error });
+  }
+};
+
+export const storebyid = async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const token = req.header("Authorization")?.replace("Bearer ", "");
+    let userId: number | null = null;
+    if (token) {
+      try {
+        const decoded: any = jwt.verify(token, process.env.JWT_SECRET || "SUPER_SECRET_KEY");
+        userId = decoded.id;
+      }
+      catch (err) {
+        console.error("Token verification failed:", err);
+        return res.status(401).json({ message: "Invalid token" });
+      }
+    }
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const existAdminStore = await prisma.adminStore.findFirst({
+      where: { user_id: userId },
+    });
+    if (!existAdminStore) {
+      return res.status(400).json({ message: "Admin store not found for this user" });
+    }
+
+    // ✅ Use findFirst to get the specific store by ID
+    const store = await prisma.store.findFirst({
+      where: { id: Number(id), adminstore_id: existAdminStore.id },
+      include: {
+        categorie: true,
+      },
+    });
+
+    if (!store) {
+      return res.status(404).json({ message: "Store not found" });
+    }
+
+    return res.json(store);
+  } catch (error) {
+    console.error("storebyid error:", error);
+    return res.status(500).json({ message: "Server error", error: error });
   }
 };

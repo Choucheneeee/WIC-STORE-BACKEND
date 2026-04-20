@@ -26,6 +26,8 @@ model Store {
   name          String     @db.VarChar(255)
   address       String?    @db.VarChar(255)
   phone         String?    @db.VarChar(25)
+  ville         String?    @db.VarChar(50)
+  description   String?    @db.VarChar(255)
   adminstore_id Int
   is_active     Boolean    @default(false)
   categorie_id  Int

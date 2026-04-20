@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { createtemplate, getTemplateById, getTemplates } from '../controllers/templates.controller';
-import { Authprotect } from "../middleware/auth.middleware";
 
 
 const router = Router();

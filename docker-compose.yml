@@ -12,8 +12,8 @@ services:
       - mysql_data:/var/lib/mysql
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     networks:
-      - wic-store-network  # ADD THIS
-
+      - wic-store-network
+  
   phpmyadmin:
     image: phpmyadmin/phpmyadmin
     container_name: phpmyadmin
@@ -21,12 +21,13 @@ services:
     ports:
       - "8081:80"
     environment:
-      PMA_HOST: mysql
+      PMA_HOST: mysql          # service name, not container name
       MYSQL_ROOT_PASSWORD: H@iGhT_Str0ng_Pass!92
     depends_on:
       - mysql
     networks:
-      - wic-store-network  # ADD THIS
+      - wic-store-network
+
   app:
     build:
       context: .
@@ -49,10 +50,9 @@ services:
     networks:
       - wic-store-network
 
-
 volumes:
   mysql_data:
 
 networks:
   wic-store-network:
-    external: true  # ADD THIS ENTIRE SECTION
+    external: true

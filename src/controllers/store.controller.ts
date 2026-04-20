@@ -1,9 +1,71 @@
-import e, { Response } from "express";
+import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { AuthRequest } from "../middleware/auth.middleware";
 import jwt from "jsonwebtoken";
 
 const prisma = new PrismaClient();
+
+export const selectstoretemplate = async (req: AuthRequest, res: Response) => {
+  try {
+    const templateId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const { store_id } = req.body;
+    const userId = req.user?.id;
+
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+    if (!templateId || !store_id) return res.status(400).json({ error: 'Missing required fields' });
+
+    const storeIdNum = parseInt(store_id, 10);
+    if (isNaN(storeIdNum)) return res.status(400).json({ error: 'Invalid store_id' });
+
+    const adminstore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
+    if (!adminstore) return res.status(403).json({ error: 'Only store administrators can select templates' });
+
+    const store = await prisma.store.findFirst({
+      where: { id: storeIdNum, adminstore_id: adminstore.id },
+    });
+    if (!store) return res.status(404).json({ error: 'Store not found or access denied' });
+
+    const template = await prisma.template.findUnique({ where: { id: templateId } });
+    if (!template) return res.status(404).json({ error: 'Template not found' });
+
+    // 1. Deactivate current active template
+    await prisma.tempStore.updateMany({
+      where: { store_id: storeIdNum, is_active: true },
+      data: { is_active: false },
+    });
+
+    // 2. Upsert the selected template
+    const tempStore = await prisma.tempStore.upsert({
+      where: {
+        store_id_template_id: {
+          store_id: storeIdNum,
+          template_id: templateId,
+        },
+      },
+      update: {
+        json_config: template.json_config || {},
+        data_config: template.demo_data || {},
+        is_active: true,
+        updated_at: new Date(),
+      },
+      create: {
+        store_id: storeIdNum,
+        template_id: templateId,
+        json_config: template.json_config || {},
+        data_config: template.demo_data || {},
+        is_active: true,
+      },
+    });
+
+    res.status(200).json({
+      message: 'Template selected and applied successfully',
+      data: tempStore,
+    });
+  } catch (error) {
+    console.error('Error selecting template:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
 
 export const createStore = async (req: AuthRequest, res: Response) => {
   try {

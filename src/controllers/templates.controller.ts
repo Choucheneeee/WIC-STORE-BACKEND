@@ -21,12 +21,39 @@ export const getTemplates = async (req: Request, res: Response) => {
 export const getTemplateById = async (req: Request, res: Response) => {
   const { id } = req.params;
 
-  
   if (!id || Array.isArray(id)) {
     return res.status(400).json({ message: "ID invalide" });
   }
   try {
-    const template = await prisma.template.findUnique({ where: { id } });
+    const template = await prisma.template.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        display_name: true,
+        description: true,
+        category_id: true,
+        template_key: true,
+        price: true,
+        is_premium: true,
+        is_featured: true,
+        is_active: true,
+        preview_image: true,
+        thumbnail: true,
+        json_config: true,
+        demo_data: true,
+        design: true,           // <-- force inclusion
+        version: true,
+        author: true,
+        tags: true,
+        features: true,
+        usage_count: true,
+        created_at: true,
+        updated_at: true,
+      }
+    });
+
+    console.log("Template trouvé :", template);
 
     if (!template) {
       return res.status(404).json({ message: "Template non trouvé" });
@@ -37,6 +64,8 @@ export const getTemplateById = async (req: Request, res: Response) => {
     res.status(500).json({ message: "Erreur serveur" });
   }
 };
+
+
 export const createtemplate = async (req: AuthRequest, res: Response) => {
   try {
 

@@ -28,27 +28,14 @@ export const selectstoretemplate = async (req: AuthRequest, res: Response) => {
     const template = await prisma.template.findUnique({ where: { id: templateId } });
     if (!template) return res.status(404).json({ error: 'Template not found' });
 
-    // 1. Deactivate current active template
-    await prisma.tempStore.updateMany({
-      where: { store_id: storeIdNum, is_active: true },
-      data: { is_active: false },
+    // ✅ Delete any existing row for this store (no matter which template)
+    await prisma.tempStore.deleteMany({
+      where: { store_id: storeIdNum },
     });
 
-    // 2. Upsert the selected template
-    const tempStore = await prisma.tempStore.upsert({
-      where: {
-        store_id_template_id: {
-          store_id: storeIdNum,
-          template_id: templateId,
-        },
-      },
-      update: {
-        json_config: template.json_config || {},
-        data_config: template.demo_data || {},
-        is_active: true,
-        updated_at: new Date(),
-      },
-      create: {
+    // ✅ Create a fresh row with the new template (always active)
+    const tempStore = await prisma.tempStore.create({
+      data: {
         store_id: storeIdNum,
         template_id: templateId,
         json_config: template.json_config || {},
@@ -58,7 +45,7 @@ export const selectstoretemplate = async (req: AuthRequest, res: Response) => {
     });
 
     res.status(200).json({
-      message: 'Template selected and applied successfully',
+      message: 'Template applied successfully (only one row per store)',
       data: tempStore,
     });
   } catch (error) {
@@ -225,5 +212,31 @@ export const storebyid = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error("storebyid error:", error);
     return res.status(500).json({ message: "Server error", error: error });
+  }
+};
+
+export const getstoretemplate = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = req.params.id;
+    if (!storeId) return res.status(400).json({ error: 'Missing store ID' });
+    
+    // Convert to number if your store.id is Int
+    const storeIdNum = parseInt(storeId, 10);
+    if (isNaN(storeIdNum)) return res.status(400).json({ error: 'Invalid store ID' });
+
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeIdNum, is_active: true },
+      select: { template_id: true },   // only get the template_id
+    });
+
+    if (!tempStore) {
+      // No active template – return null (not an error)
+      return res.status(200).json({ templateId: null });
+    }
+
+    res.status(200).json({ templateId: tempStore.template_id });
+  } catch (error) {
+    console.error('Error retrieving template:', error);
+    res.status(500).json({ error: 'Internal server error' });
   }
 };

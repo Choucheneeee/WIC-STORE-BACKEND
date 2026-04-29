@@ -101,6 +101,7 @@ model Template {
   thumbnail     String?  @db.VarChar(500)
   json_config   Json
   demo_data     Json?
+  design        Json?
   version       String   @default("1.0.0") @db.VarChar(20)
   author        String   @default("WIC-STORE") @db.VarChar(100)
   tags          Json?
@@ -127,7 +128,7 @@ model TempStore {
   // === Editable copies of the template configuration ===
   json_config   Json     // Customized page layout & components
   data_config   Json     // Customized content (texts, products, etc.)
-
+  color_config   Json?
   // === Active status ===
   is_active     Boolean  @default(false)   // Which theme is currently live for the store
 
@@ -141,7 +142,7 @@ model TempStore {
   // === Timestamps ===
   created_at    DateTime @default(now()) @map("created_at")
   updated_at    DateTime @default(now()) @updatedAt @map("updated_at")
-
+  
   // === Relations ===
   store         Store    @relation(fields: [store_id], references: [id], onDelete: Cascade)
   template      Template @relation(fields: [template_id], references: [id], onDelete: Cascade)

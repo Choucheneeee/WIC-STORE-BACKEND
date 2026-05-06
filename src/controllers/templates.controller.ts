@@ -4,6 +4,34 @@ import { AuthRequest } from "../middleware/auth.middleware";
 
 const prisma = new PrismaClient();
 
+export const getTempStoreByStoreId = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = Number(req.params.storeId);
+    const userId = req.user?.id;
+
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+    if (!storeId) return res.status(400).json({ error: 'Missing store ID' });
+
+    // Optional: verify user owns the store
+    const adminstore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
+    if (!adminstore) return res.status(403).json({ error: 'Access denied' });
+
+    // Find the active TempStore for this store
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeId, is_active: true },
+      include: { template: true }, // include base template info if needed
+    });
+
+    if (!tempStore) return res.status(404).json({ error: 'No active template found for this store' });
+
+    // Return the full tempStore object (contains json_config, data_config, color_config)
+    res.status(200).json(tempStore);
+  } catch (error) {
+    console.error('Error fetching tempstore:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
 export const getTemplates = async (req: Request, res: Response) => {
   try {
     const templates = await prisma.template.findMany({

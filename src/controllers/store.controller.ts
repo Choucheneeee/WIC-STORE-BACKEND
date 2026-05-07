@@ -227,7 +227,7 @@ export const getstoretemplate = async (req: AuthRequest, res: Response) => {
 
     const tempStore = await prisma.tempStore.findFirst({
       where: { store_id: storeIdNum, is_active: true },
-      select: { template_id: true, color_config: true },   // only get the template_id and color_config
+      select: { template_id: true, color_config: true,json_config: true,data_config: true },   // only get the template_id and color_config
     });
 
     if (!tempStore) {
@@ -235,7 +235,7 @@ export const getstoretemplate = async (req: AuthRequest, res: Response) => {
       return res.status(200).json({ templateId: null });
     }
 
-    res.status(200).json({ templateId: tempStore.template_id ,message: 'Active template found for this store' ,design: tempStore.color_config});
+    res.status(200).json({ templateId: tempStore.template_id ,message: 'Active template found for this store' ,design: tempStore.color_config,json_config: tempStore.json_config,data_config: tempStore.data_config});
   } catch (error) {
     console.error('Error retrieving template:', error);
     res.status(500).json({ error: 'Internal server error' });

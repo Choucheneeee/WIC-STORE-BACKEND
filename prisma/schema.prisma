@@ -37,9 +37,10 @@ model Store {
   longitude     Float?
   employees     Employee[]
 
+  products   Product[]
   tempstores TempStore[]
-  adminstore    AdminStore @relation(fields: [adminstore_id], references: [id])
-  categorie     Categorie  @relation(fields: [categorie_id], references: [id])
+  adminstore AdminStore  @relation(fields: [adminstore_id], references: [id])
+  categorie  Categorie   @relation(fields: [categorie_id], references: [id])
 
   @@index([adminstore_id], map: "store_adminstore_id_fkey")
   @@index([categorie_id], map: "categorie_id_fkey")
@@ -86,6 +87,24 @@ model Categorie {
   @@map("categorie")
 }
 
+model Product {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(255)
+  description String?  @db.Text
+  price       Decimal  @db.Decimal(10, 2)
+  stock       Int      @default(0)
+  description String?
+  image       String?  @db.VarChar(500)
+  store_id    Int
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id])
+  @@map("product")
+}
+
 model Template {
   id            String   @id @default(dbgenerated("(UUID())")) @db.Char(36)
   name          String   @db.VarChar(100)
@@ -110,8 +129,9 @@ model Template {
   created_at    DateTime @default(now()) @db.Timestamp(0)
   updated_at    DateTime @default(now()) @updatedAt @db.Timestamp(0)
 
-  category Categorie @relation(fields: [category_id], references: [id])
+  category   Categorie   @relation(fields: [category_id], references: [id])
   tempstores TempStore[]
+
   @@unique([category_id, template_key])
   @@index([category_id])
   @@index([is_premium])
@@ -121,31 +141,32 @@ model Template {
 
 
 model TempStore {
-  id            Int      @id @default(autoincrement())
-  store_id      Int
-  template_id   String   @db.Char(36)
+  id          Int    @id @default(autoincrement())
+  store_id    Int
+  template_id String @db.Char(36)
 
   // === Editable copies of the template configuration ===
-  json_config   Json     // Customized page layout & components
-  data_config   Json     // Customized content (texts, products, etc.)
-  color_config   Json?
+  json_config  Json // Customized page layout & components
+  data_config  Json // Customized content (texts, products, etc.)
+
+  color_config Json?
   // === Active status ===
-  is_active     Boolean  @default(false)   // Which theme is currently live for the store
+
+  is_active    Boolean @default(false) // Which theme is currently live for the store
 
   // === Domain (only the essentials) ===
-  subdomain     String?  @unique @db.VarChar(100)   // e.g., "monstore" → monstore.wic-store.com
-
+  subdomain String? @unique @db.VarChar(100) // e.g., "monstore" → monstore.wic-store.com
 
   // === Store identity ===
-  logo      String?  @db.VarChar(500)  // URL to the store logo
+  logo String? @db.VarChar(500) // URL to the store logo
 
   // === Timestamps ===
-  created_at    DateTime @default(now()) @map("created_at")
-  updated_at    DateTime @default(now()) @updatedAt @map("updated_at")
-  
+  created_at DateTime @default(now()) @map("created_at")
+  updated_at DateTime @default(now()) @updatedAt @map("updated_at")
+
   // === Relations ===
-  store         Store    @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  template      Template @relation(fields: [template_id], references: [id], onDelete: Cascade)
+  store    Store    @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  template Template @relation(fields: [template_id], references: [id], onDelete: Cascade)
 
   @@unique([store_id, template_id])
   @@index([store_id])

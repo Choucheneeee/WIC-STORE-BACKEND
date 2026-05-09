@@ -6,12 +6,14 @@ import { errorHandler } from "./middleware/error.middleware";
 import templatesRoutes from './routes/templates.route';
 import categorieRoutes from './routes/categorie.routes';
 import productRoutes from './routes/product.routes';
+import memberRoutes from './routes/member.routes';
 import path from 'path';
 
 const app = express();
 const PORT = 9876;
 
 app.use('/api', productRoutes);
+app.use('/api', memberRoutes);
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 const prisma = new PrismaClient({

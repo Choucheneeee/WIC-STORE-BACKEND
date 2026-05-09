@@ -17,4 +17,6 @@ export async function canManageStore(userId: number, storeId: number): Promise<b
   if (employee) return true;
 
   return false;
+
+
 }

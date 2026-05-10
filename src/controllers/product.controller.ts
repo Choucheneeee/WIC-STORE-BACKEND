@@ -3,6 +3,29 @@ import { PrismaClient } from '@prisma/client';
 import { canManageStore } from '../utils/storeAccess';
 import path from 'path'; 
 
+export const getProductsByStore = async (req: Request, res: Response) => {
+  const storeId = parseInt(req.params.storeId as string);
+  const userId = (req as any).user?.id;
+
+  if (!(await canManageStore(userId, storeId))) {
+    return res.status(403).json({
+      message: 'Access denied'
+    });
+  }
+
+  const products = await (prisma as any).product.findMany({
+    where: {
+      store_id: storeId
+    },
+    select: {
+      id: true,
+      name: true
+    }
+  });
+
+  res.json(products);
+};
+
 export const prisma = new PrismaClient();
 export const createProduct = async (req: Request, res: Response) => {
   try {

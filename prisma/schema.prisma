@@ -175,3 +175,50 @@ model TempStore {
   @@index([is_active])
   @@map("temp_store")
 }
+
+model Promotion {
+  id            Int       @id @default(autoincrement())
+  name          String    @db.VarChar(255)
+  type          String    @db.VarChar(20)   // "percentage" or "fixed"
+  value         Decimal   @db.Decimal(10, 2)
+  applies_to    String    @db.VarChar(30)   // "all", "specific_products", "specific_categories"
+  start_date    DateTime
+  end_date      DateTime
+  usage_limit   Int?      // null = unlimited
+  used_count    Int       @default(0)       // track how many times used
+  is_active     Boolean   @default(true)
+  store_id      Int
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  store         Store                @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  products      ProductPromotion[]   // many-to-many via pivot
+  categories    CategoryPromotion[]  // many-to-many via pivot
+
+  @@index([store_id])
+  @@map("promotion")
+}
+
+// Pivot table for many-to-many between Promotion and Product
+model ProductPromotion {
+  product_id    Int
+  promotion_id  Int
+
+  product     Product    @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  promotion   Promotion  @relation(fields: [promotion_id], references: [id], onDelete: Cascade)
+
+  @@id([product_id, promotion_id])
+  @@map("product_promotion")
+}
+
+// Pivot table for many-to-many between Promotion and Category
+model CategoryPromotion {
+  category_id   Int
+  promotion_id  Int
+
+  category    Categorie  @relation(fields: [category_id], references: [id], onDelete: Cascade)
+  promotion   Promotion  @relation(fields: [promotion_id], references: [id], onDelete: Cascade)
+
+  @@id([category_id, promotion_id])
+  @@map("category_promotion")
+}

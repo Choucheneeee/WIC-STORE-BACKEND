@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createProduct } from '../controllers/product.controller';
+import { createProduct, getProductsByStore } from '../controllers/product.controller';
 import { auth } from '../middleware/auth.middleware';
 import { upload } from '../middleware/upload.middleware';
 
@@ -11,6 +11,12 @@ router.post(
   auth,            // verify JWT
   upload.single('image'),  // handle field named 'image' from FormData
   createProduct
+);
+
+router.get(
+  '/stores/:storeId/products',
+  auth,
+  getProductsByStore
 );
 
 export default router;

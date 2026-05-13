@@ -3,6 +3,32 @@ import { PrismaClient } from '@prisma/client';
 import { canManageStore } from '../utils/storeAccess';
 import path from 'path'; 
 
+
+
+
+export const getProductsByID = async (req: Request, res: Response) => {
+  const productId = parseInt(req.params.productId as string);
+
+
+
+  const products = await (prisma as any).product.findMany({
+    where: {
+      id: productId
+    },
+    select: {
+      id: true,
+      name: true,
+      price: true,
+      stock: true,
+      description: true,
+      image: true,
+      store_id: true,
+      created_at: true,
+    }
+  });
+
+  res.json(products);
+};
 export const getProductsByStore = async (req: Request, res: Response) => {
   const storeId = parseInt(req.params.storeId as string);
   const userId = (req as any).user?.id;

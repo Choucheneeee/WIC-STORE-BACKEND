@@ -13,7 +13,7 @@ import path from 'path';
 const app = express();
 const PORT = 9876;
 
-app.use('/api', productRoutes);
+app.use('/api/product', productRoutes);
 app.use('/api', memberRoutes);
 app.use('/api', promotionRoutes);
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));

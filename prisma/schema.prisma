@@ -36,6 +36,8 @@ model Store {
   latitude      Float?
   longitude     Float?
   employees     Employee[]
+
+  tempstores TempStore[]
   adminstore    AdminStore @relation(fields: [adminstore_id], references: [id])
   categorie     Categorie  @relation(fields: [categorie_id], references: [id])
 
@@ -99,6 +101,7 @@ model Template {
   thumbnail     String?  @db.VarChar(500)
   json_config   Json
   demo_data     Json?
+  design        Json?
   version       String   @default("1.0.0") @db.VarChar(20)
   author        String   @default("WIC-STORE") @db.VarChar(100)
   tags          Json?
@@ -108,10 +111,45 @@ model Template {
   updated_at    DateTime @default(now()) @updatedAt @db.Timestamp(0)
 
   category Categorie @relation(fields: [category_id], references: [id])
-
+  tempstores TempStore[]
   @@unique([category_id, template_key])
   @@index([category_id])
   @@index([is_premium])
   @@index([is_featured])
   @@map("templates")
+}
+
+
+model TempStore {
+  id            Int      @id @default(autoincrement())
+  store_id      Int
+  template_id   String   @db.Char(36)
+
+  // === Editable copies of the template configuration ===
+  json_config   Json     // Customized page layout & components
+  data_config   Json     // Customized content (texts, products, etc.)
+  color_config   Json?
+  // === Active status ===
+  is_active     Boolean  @default(false)   // Which theme is currently live for the store
+
+  // === Domain (only the essentials) ===
+  subdomain     String?  @unique @db.VarChar(100)   // e.g., "monstore" → monstore.wic-store.com
+
+
+  // === Store identity ===
+  logo      String?  @db.VarChar(500)  // URL to the store logo
+
+  // === Timestamps ===
+  created_at    DateTime @default(now()) @map("created_at")
+  updated_at    DateTime @default(now()) @updatedAt @map("updated_at")
+  
+  // === Relations ===
+  store         Store    @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  template      Template @relation(fields: [template_id], references: [id], onDelete: Cascade)
+
+  @@unique([store_id, template_id])
+  @@index([store_id])
+  @@index([template_id])
+  @@index([is_active])
+  @@map("temp_store")
 }

@@ -1,9 +1,59 @@
-import e, { Response } from "express";
+import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { AuthRequest } from "../middleware/auth.middleware";
 import jwt from "jsonwebtoken";
 
 const prisma = new PrismaClient();
+
+export const selectstoretemplate = async (req: AuthRequest, res: Response) => {
+  try {
+    const templateId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const { store_id } = req.body;
+    const userId = req.user?.id;
+
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+    if (!templateId || !store_id) return res.status(400).json({ error: 'Missing required fields' });
+
+    const storeIdNum = parseInt(store_id, 10);
+    if (isNaN(storeIdNum)) return res.status(400).json({ error: 'Invalid store_id' });
+
+    const adminstore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
+    if (!adminstore) return res.status(403).json({ error: 'Only store administrators can select templates' });
+
+    const store = await prisma.store.findFirst({
+      where: { id: storeIdNum, adminstore_id: adminstore.id },
+    });
+    if (!store) return res.status(404).json({ error: 'Store not found or access denied' });
+
+    const template = await prisma.template.findUnique({ where: { id: templateId } });
+    if (!template) return res.status(404).json({ error: 'Template not found' });
+
+    // ✅ Delete any existing row for this store (no matter which template)
+    await prisma.tempStore.deleteMany({
+      where: { store_id: storeIdNum },
+    });
+
+    // ✅ Create a fresh row with the new template (always active)
+    const tempStore = await prisma.tempStore.create({
+      data: {
+        store_id: storeIdNum,
+        template_id: templateId,
+        json_config: template.json_config || {},
+        data_config: template.demo_data || {},
+        color_config: template.design || {},
+        is_active: true,
+      },
+    });
+
+    res.status(200).json({
+      message: 'Template applied successfully (only one row per store)',
+      data: tempStore,
+    });
+  } catch (error) {
+    console.error('Error selecting template:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
 
 export const createStore = async (req: AuthRequest, res: Response) => {
   try {
@@ -163,5 +213,31 @@ export const storebyid = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error("storebyid error:", error);
     return res.status(500).json({ message: "Server error", error: error });
+  }
+};
+
+export const getstoretemplate = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = req.params.id;
+    if (!storeId) return res.status(400).json({ error: 'Missing store ID' });
+    
+    // Convert to number if your store.id is Int
+    const storeIdNum = parseInt(storeId, 10);
+    if (isNaN(storeIdNum)) return res.status(400).json({ error: 'Invalid store ID' });
+
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeIdNum, is_active: true },
+      select: { template_id: true, color_config: true,json_config: true,data_config: true },   // only get the template_id and color_config
+    });
+
+    if (!tempStore) {
+      // No active template – return null (not an error)
+      return res.status(200).json({ templateId: null });
+    }
+
+    res.status(200).json({ templateId: tempStore.template_id ,message: 'Active template found for this store' ,design: tempStore.color_config,json_config: tempStore.json_config,data_config: tempStore.data_config});
+  } catch (error) {
+    console.error('Error retrieving template:', error);
+    res.status(500).json({ error: 'Internal server error' });
   }
 };

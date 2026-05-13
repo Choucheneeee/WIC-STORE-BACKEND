@@ -13,10 +13,7 @@ import path from 'path';
 const app = express();
 const PORT = 9876;
 
-app.use('/api/product', productRoutes);
-app.use('/api', memberRoutes);
-app.use('/api', promotionRoutes);
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+
 
 const prisma = new PrismaClient({
   log: ['query', 'info', 'warn', 'error']
@@ -84,6 +81,12 @@ process.on('SIGINT', async () => {
   console.log('Prisma disconnected');
   process.exit(0);
 });
+
+app.use('/api/product', productRoutes);
+app.use('/api/members', memberRoutes);
+app.use('/api', promotionRoutes);
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+
 
 app.listen(PORT, () => {
   console.log(`🚀 Server running at http://localhost:${PORT}`);

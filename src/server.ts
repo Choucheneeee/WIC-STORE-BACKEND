@@ -3,9 +3,13 @@ import authRoutes from './routes/auth.routes';
 import storeRoutes from './routes/store.routes'; 
 import { PrismaClient } from '@prisma/client';
 import { errorHandler } from "./middleware/error.middleware";
-import cors from "cors";
 import templatesRoutes from './routes/templates.route';
 import categorieRoutes from './routes/categorie.routes';
+import productRoutes from './routes/product.routes';
+import memberRoutes from './routes/member.routes';
+import promotionRoutes from './routes/promotion.routes';
+import path from 'path';
+
 const app = express();
 const PORT = 9876;
 
@@ -77,6 +81,12 @@ process.on('SIGINT', async () => {
   console.log('Prisma disconnected');
   process.exit(0);
 });
+
+app.use('/api/product', productRoutes);
+app.use('/api/members', memberRoutes);
+app.use('/api', promotionRoutes);
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+
 
 app.listen(PORT, () => {
   console.log(`🚀 Server running at http://localhost:${PORT}`);

@@ -8,8 +8,18 @@ const prisma = new PrismaClient();
 // ✅ GET CATEGORIE
 export const getCategorie = async (req: Request, res: Response) => {
     try {
-        const categories = await prisma.categorie.findMany();
-        res.json(categories);
+        const categories = await prisma.categorie.findMany({
+            select: {
+                id: true,
+                name: true
+            }
+        });
+        res.json(
+            categories.map(c => ({
+                id: c.id,
+                name: c.name
+            }))
+        );
     }
     catch (error) {
         console.error(error);

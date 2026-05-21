@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { createtemplate, getTemplateById, getTemplates,getTempStoreByStoreId } from '../controllers/templates.controller';
-import { authMiddleware } from '../middleware/auth.middleware';
+import { auth } from '../middleware/auth.middleware';
 
 
 const router = Router();
@@ -10,5 +10,5 @@ router.get('/', getTemplates);
 router.get('/:id', getTemplateById);    
 
 
-router.get('/tempstore/:storeId', authMiddleware, getTempStoreByStoreId);
+router.get('/tempstore/:storeId', auth, getTempStoreByStoreId);
 export default router;  

@@ -7,7 +7,7 @@ import templatesRoutes from './routes/templates.route';
 import categorieRoutes from './routes/categorie.routes';
 import productRoutes from './routes/product.routes';
 import memberRoutes from './routes/member.routes';
-import promotionRoutes from './routes/promotion.routes';
+// import promotionRoutes from './routes/promotion.routes';
 import path from 'path';
 
 const app = express();
@@ -84,7 +84,7 @@ process.on('SIGINT', async () => {
 
 app.use('/api/product', productRoutes);
 app.use('/api/members', memberRoutes);
-app.use('/api', promotionRoutes);
+// app.use('/api', promotionRoutes);
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 

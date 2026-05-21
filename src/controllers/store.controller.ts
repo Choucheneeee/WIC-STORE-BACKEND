@@ -9,7 +9,10 @@ export const selectstoretemplate = async (req: AuthRequest, res: Response) => {
   try {
     const templateId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const { store_id } = req.body;
-    const userId = req.user?.id;
+    const token = req.header("Authorization")?.replace("Bearer ", "") || "";
+    let userId: number | null = null;
+    const decoded: any = jwt.verify(token, process.env.JWT_SECRET || "SUPER_SECRET_KEY");
+    userId = decoded.id;
 
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
     if (!templateId || !store_id) return res.status(400).json({ error: 'Missing required fields' });

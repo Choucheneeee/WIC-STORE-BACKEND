@@ -45,12 +45,18 @@ export const getProductsByStore = async (req: Request, res: Response) => {
     },
     select: {
       id: true,
-      name: true
+      name: true,
+      price: true,
+      stock: true,
+      description: true,
+      image: true,
+      store_id: true,
+      created_at: true,
     }
   });
 
   res.json(products);
-};
+}
 
 export const prisma = new PrismaClient();
 export const createProduct = async (req: Request, res: Response) => {

@@ -39,6 +39,7 @@ model Store {
   promotions    Promotion[]
   products      Product[]
   tempstores    TempStore[]
+  invitations   Invitation[]
   adminstore    AdminStore  @relation(fields: [adminstore_id], references: [id])
   categorie     Categorie   @relation(fields: [categorie_id], references: [id])
 
@@ -51,10 +52,10 @@ model Employee {
   id        Int     @id @default(autoincrement())
   nom       String  @db.VarChar(70)
   prenom    String  @db.VarChar(70)
-  position  String? @db.VarChar(150)
+  position  String? @db.VarChar(150) // stores role: admin / editor / viewer
   store_id  Int
   is_active Boolean @default(true)
-  user_id   Int
+  user_id   Int     @unique
   store     Store   @relation(fields: [store_id], references: [id])
   user      User    @relation(fields: [user_id], references: [id])
 
@@ -67,7 +68,7 @@ model AdminStore {
   id      Int     @id @default(autoincrement())
   nom     String  @db.VarChar(70)
   prenom  String  @db.VarChar(70)
-  user_id Int
+  user_id Int     @unique
   phone   String  @db.VarChar(20)
   user    User    @relation(fields: [user_id], references: [id])
   stores  Store[]
@@ -82,7 +83,7 @@ model Categorie {
   description String              @db.VarChar(230)
   promotions  CategoryPromotion[]
   stores      Store[]
-  templates   Template[] // ← ajout de cette ligne
+  templates   Template[]
 
   @@map("categorie")
 }
@@ -113,7 +114,7 @@ model Template {
   description   String?  @db.Text
   category_id   Int
   template_key  String   @db.VarChar(50)
-  price         Decimal  @default(0.0) @db.Decimal(10, 2) // ← changé Float → Decimal
+  price         Decimal  @default(0.0) @db.Decimal(10, 2)
   is_premium    Boolean  @default(false)
   is_featured   Boolean  @default(false)
   is_active     Boolean  @default(true)
@@ -145,26 +146,20 @@ model TempStore {
   store_id    Int
   template_id String @db.Char(36)
 
-  // === Editable copies of the template configuration ===
-  json_config Json // Customized page layout & components
-  data_config Json // Customized content (texts, products, etc.)
+  json_config Json
+  data_config Json
 
   color_config Json?
-  // === Active status ===
 
-  is_active Boolean @default(false) // Which theme is currently live for the store
+  is_active Boolean @default(false)
 
-  // === Domain (only the essentials) ===
-  subdomain String? @unique @db.VarChar(100) // e.g., "monstore" → monstore.wic-store.com
+  subdomain String? @unique @db.VarChar(100)
 
-  // === Store identity ===
-  logo String? @db.VarChar(500) // URL to the store logo
+  logo String? @db.VarChar(500)
 
-  // === Timestamps ===
   created_at DateTime @default(now()) @map("created_at")
   updated_at DateTime @default(now()) @updatedAt @map("updated_at")
 
-  // === Relations ===
   store    Store    @relation(fields: [store_id], references: [id], onDelete: Cascade)
   template Template @relation(fields: [template_id], references: [id], onDelete: Cascade)
 
@@ -178,27 +173,42 @@ model TempStore {
 model Promotion {
   id          Int      @id @default(autoincrement())
   name        String   @db.VarChar(255)
-  type        String   @db.VarChar(20) // "percentage" or "fixed"
+  type        String   @db.VarChar(20)
   value       Decimal  @db.Decimal(10, 2)
-  applies_to  String   @db.VarChar(30) // "all", "specific_products", "specific_categories"
+  applies_to  String   @db.VarChar(30)
   start_date  DateTime
   end_date    DateTime
-  usage_limit Int? // null = unlimited
-  used_count  Int      @default(0) // track how many times used
+  usage_limit Int?
+  used_count  Int      @default(0)
   is_active   Boolean  @default(true)
   store_id    Int
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
 
   store      Store               @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  products   ProductPromotion[] // many-to-many via pivot
-  categories CategoryPromotion[] // many-to-many via pivot
+  products   ProductPromotion[]
+  categories CategoryPromotion[]
 
   @@index([store_id])
   @@map("promotion")
 }
 
-// Pivot table for many-to-many between Promotion and Product
+model Invitation {
+  id        Int      @id @default(autoincrement())
+  store_id  Int
+  email     String   @db.VarChar(150)
+  role      String   @db.VarChar(50) // admin / editor / viewer
+  token     String   @unique @db.VarChar(255)
+  status    String   @default("pending") @db.VarChar(50)
+  created_at DateTime @default(now())
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id])
+  @@index([token])
+  @@map("invitations")
+}
+
 model ProductPromotion {
   product_id   Int
   promotion_id Int
@@ -210,7 +220,6 @@ model ProductPromotion {
   @@map("product_promotion")
 }
 
-// Pivot table for many-to-many between Promotion and Category
 model CategoryPromotion {
   category_id  Int
   promotion_id Int

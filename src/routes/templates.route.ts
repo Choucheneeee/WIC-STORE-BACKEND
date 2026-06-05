@@ -10,5 +10,5 @@ router.get('/', getTemplates);
 router.get('/:id', getTemplateById);    
 
 
-router.get('/tempstore/:storeId', auth, getTempStoreByStoreId);
+router.get('/tempstore/:storeId', getTempStoreByStoreId);
 export default router;  

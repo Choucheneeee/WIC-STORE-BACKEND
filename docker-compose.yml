@@ -45,6 +45,9 @@ services:
       PORT: 9876
       NODE_ENV: development
       JWT_SECRET: AZERTYY&&É&8348182189DNxxxxDDD%%%asxcfjyeesdrrAAA
+      FRONT_URL: http://localhost:3000
+      MAIL_USER: benbrahima753@gmail.com
+      MAIL_PASS: kqddqwgjwwsnfcql
     depends_on:
       - mysql
     networks:

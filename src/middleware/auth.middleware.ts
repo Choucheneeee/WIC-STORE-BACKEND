@@ -1,20 +1,24 @@
-// middleware/auth.middleware.ts
-import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import { verifyAndExtract, DecodedUser } from '../utils/auth';
 
 export interface AuthRequest extends Request {
-  user?: { id: number; email: string; user_type: string; adminstore?: number };
+  user?: DecodedUser;
 }
 
-export const auth = (req: AuthRequest, res: Response, next: NextFunction) => {
+export const auth = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer  ')) {
+  if (!authHeader) {
     return res.status(401).json({ error: 'No token provided' });
   }
-  const token = authHeader.substring(7);
+  
+  const match = authHeader.match(/^Bearer\s+(.+)$/);
+  if (!match) {
+    return res.status(401).json({ error: 'Invalid token format' });
+  }
+  
+  const token = match[1];
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!);
-    req.user = decoded as any; // Ensure decoded contains `id`
+    const decoded = await verifyAndExtract(token);
+    req.user = decoded;
     next();
   } catch (error) {
     return res.status(401).json({ error: 'Invalid token' });

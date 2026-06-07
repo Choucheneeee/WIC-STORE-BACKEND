@@ -11,13 +11,13 @@ export const getCategorie = async (req: Request, res: Response) => {
         const categories = await prisma.categorie.findMany({
             select: {
                 id: true,
-                name: true
+                nom: true
             }
         });
         res.json(
             categories.map(c => ({
                 id: c.id,
-                name: c.name
+                name: c.nom
             }))
         );
     }

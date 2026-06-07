@@ -119,7 +119,7 @@ export const login = async (req: Request, res: Response) => {
     }
 
     // Get adminstore (where phone is now stored)
-    const adminstore = user.adminstores[0];
+    const adminstore = user.adminstores && user.adminstores.length > 0 ? user.adminstores[0] : null;
 
     // Create token
     const token = jwt.sign(
@@ -127,7 +127,8 @@ export const login = async (req: Request, res: Response) => {
         id: user.id,
         email: user.email,
         user_type: user.user_type,
-        adminstore:adminstore.id
+        role: user.role,
+        adminstore: adminstore ? adminstore.id : null
       },
       JWT_SECRET,
       { expiresIn: '7d' }

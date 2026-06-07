@@ -1,0 +1,137 @@
+import { Request, Response } from 'express';
+import bcrypt from 'bcrypt';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+// GET all admins (store admins + super admins)
+export const getAdmins = async (req: Request, res: Response) => {
+  try {
+    const admins = await prisma.user.findMany({
+      where: {
+        OR: [
+          { role: 'STORE_ADMIN' },
+          { role: 'SUPER_ADMIN' }
+        ]
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        image: true,
+        created_at: true,
+      },
+      orderBy: { created_at: 'desc' }
+    });
+    // Transform to match frontend expectations
+    const formatted = admins.map(admin => ({
+      id: admin.id,
+      name: admin.name,
+      email: admin.email,
+      store: '—', // placeholder, can be populated from AdminStore relation later
+      status: 'active',
+      grantedAt: admin.created_at.toISOString().split('T')[0],
+      image: admin.image
+    }));
+    res.json(formatted);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Failed to fetch admins' });
+  }
+};
+
+// POST create new admin
+export const createAdmin = async (req: Request, res: Response) => {
+  try {
+    const { name, email, password, role } = req.body;
+    const imageFile = (req as any).file;
+
+    // Validation
+    if (!name || name.trim().length === 0) {
+      return res.status(400).json({ message: 'Full name is required' });
+    }
+    if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+      return res.status(400).json({ message: 'Valid email is required' });
+    }
+    if (!password || password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters' });
+    }
+    const allowedRoles = ['store_admin', 'super_admin'];
+    if (!allowedRoles.includes(role)) {
+      return res.status(400).json({ message: 'Role must be store_admin or super_admin' });
+    }
+
+    // Check if email already exists
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) {
+      return res.status(409).json({ message: 'Email already registered' });
+    }
+
+    // Hash password
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // Prepare image path
+    let imagePath: string | null = null;
+    if (imageFile) {
+      imagePath = `/uploads/admins/${imageFile.filename}`;
+    }
+
+    // Map role to internal values
+    let userRole = role === 'super_admin' ? 'SUPER_ADMIN' : 'STORE_ADMIN';
+    let userType = role === 'super_admin' ? 'superadmin' : 'adminstore';
+
+    // Create user
+    const newUser = await prisma.user.create({
+      data: {
+        name: name.trim(),
+        email,
+        password: hashedPassword,
+        role: userRole,
+        user_type: userType,
+        image: imagePath,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        image: true,
+        created_at: true,
+      }
+    });
+
+    // If store admin, also create an AdminStore record (optional)
+    if (role === 'store_admin') {
+      // Split name into first/last if needed (or store full name in nom, prenom empty)
+      const nameParts = name.trim().split(' ');
+      const firstName = nameParts[0];
+      const lastName = nameParts.slice(1).join(' ') || '';
+      await prisma.adminStore.create({
+        data: {
+          nom: lastName,
+          prenom: firstName,
+          phone: '', // placeholder
+          user_id: newUser.id,
+        },
+      });
+    }
+
+    res.status(201).json({
+      message: 'Admin created successfully',
+      admin: {
+        id: newUser.id,
+        name: newUser.name,
+        email: newUser.email,
+        role: newUser.role,
+        image: newUser.image,
+        grantedAt: newUser.created_at.toISOString().split('T')[0],
+        status: 'active',
+        store: '—',
+      }
+    });
+  } catch (error) {
+    console.error('Create admin error:', error);
+    res.status(500).json({ message: 'Internal server error' });
+  }
+};

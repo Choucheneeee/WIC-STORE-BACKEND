@@ -7,6 +7,7 @@ import templatesRoutes from './routes/templates.route';
 import categorieRoutes from './routes/categorie.routes';
 import productRoutes from './routes/product.routes';
 import memberRoutes from './routes/member.routes';
+import adminRoutes from './routes/admin.routes';
 import path from 'path';
 
 const app = express();
@@ -23,7 +24,11 @@ app.use('/api/auth', authRoutes);
 app.use("/api/store", storeRoutes);
 app?.use('/api/templates', templatesRoutes);
 app.use('/api/categories', categorieRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/stores', memberRoutes);
 app.use(errorHandler);
+
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.get('/api/hotreload', async (req, res) => {
   try {
@@ -42,7 +47,7 @@ app.get('/api/hotreload', async (req, res) => {
 });
 
 app.use(errorHandler);
-// Health check endpoint
+// Health check endpoint  D
 app.get('/health', (req, res) => {
   res.json({ 
     status: 'healthy',
@@ -82,7 +87,7 @@ process.on('SIGINT', async () => {
 });
 
 app.use('/api/product', productRoutes);
-app.use('/api/members', memberRoutes);
+app.use('/api/stores', memberRoutes);
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 

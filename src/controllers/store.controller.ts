@@ -221,7 +221,7 @@ export const storebyid = async (req: AuthRequest, res: Response) => {
 
 export const getstoretemplate = async (req: AuthRequest, res: Response) => {
   try {
-    const storeId = req.params.id;
+    const storeId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!storeId) return res.status(400).json({ error: 'Missing store ID' });
     
     // Convert to number if your store.id is Int

@@ -9,12 +9,15 @@ datasource db {
 
 model User {
   id          Int          @id @default(autoincrement())
+  name        String?      @db.VarChar(255)        // added
   email       String       @unique @db.VarChar(255)
   password    String       @db.VarChar(255)
   role        String       @default("USER")
+  user_type   String       @default("adminstore") @db.VarChar(50)
+  image       String?      @db.VarChar(500)        // added
   updated_at  DateTime?    @map("updated_at")
   created_at  DateTime     @default(now()) @map("created_at")
-  user_type   String       @default("adminstore") @db.VarChar(50)
+  
   adminstores AdminStore[]
   employees   Employee[]
 
@@ -52,6 +55,7 @@ model Employee {
   nom       String  @db.VarChar(70)
   prenom    String  @db.VarChar(70)
   position  String? @db.VarChar(150)
+  phone     String? @db.VarChar(20)
   store_id  Int
   is_active Boolean @default(true)
   user_id   Int

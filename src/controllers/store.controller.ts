@@ -2,6 +2,8 @@ import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { AuthRequest } from "../middleware/auth.middleware";
 import jwt from "jsonwebtoken";
+import { updateStoreDesign, updateStoreLayout, updateStoreTemplate } from "../services/store.service";
+import { UpdateDesignBody, UpdateLayoutBody, UpdateTemplateBody } from "../types/store.types";
 
 const prisma = new PrismaClient();
 
@@ -242,5 +244,107 @@ export const getstoretemplate = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error('Error retrieving template:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// ─── PUT /api/store/:id/design ────────────────────────────────────────────────
+export const updateDesign = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    if (isNaN(storeId)) {
+      return res.status(400).json({ success: false, message: 'Invalid store ID' });
+    }
+
+    const { designSettings } = req.body as UpdateDesignBody;
+
+    if (!designSettings || typeof designSettings !== 'object' || Array.isArray(designSettings)) {
+      return res.status(400).json({ success: false, message: 'designSettings must be a non-null object' });
+    }
+
+    const updated = await updateStoreDesign(userId, storeId, designSettings);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Design settings updated successfully',
+      data: updated,
+    });
+  } catch (error: any) {
+    console.error('updateDesign error:', error);
+    const statusCode = error.statusCode ?? 500;
+    const message = statusCode !== 500 ? error.message : 'Internal server error';
+    return res.status(statusCode).json({ success: false, message });
+  }
+};
+
+// ─── PUT /api/store/:id/layout ────────────────────────────────────────────────
+export const updateLayout = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    if (isNaN(storeId)) {
+      return res.status(400).json({ success: false, message: 'Invalid store ID' });
+    }
+
+    const { json_config } = req.body as UpdateLayoutBody;
+
+    if (!json_config || typeof json_config !== 'object' || Array.isArray(json_config)) {
+      return res.status(400).json({ success: false, message: 'json_config must be a non-null object' });
+    }
+
+    const updated = await updateStoreLayout(userId, storeId, json_config);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Layout updated successfully',
+      data: updated,
+    });
+  } catch (error: any) {
+    console.error('updateLayout error:', error);
+    const statusCode = error.statusCode ?? 500;
+    const message = statusCode !== 500 ? error.message : 'Internal server error';
+    return res.status(statusCode).json({ success: false, message });
+  }
+};
+
+// ─── PUT /api/store/:id/template ─────────────────────────────────────────────
+export const updateTemplate = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    if (isNaN(storeId)) {
+      return res.status(400).json({ success: false, message: 'Invalid store ID' });
+    }
+
+    const { template_id } = req.body as UpdateTemplateBody;
+
+    if (!template_id || typeof template_id !== 'string' || template_id.trim().length === 0) {
+      return res.status(400).json({ success: false, message: 'template_id is required' });
+    }
+
+    const tempStore = await updateStoreTemplate(userId, storeId, template_id.trim());
+
+    return res.status(200).json({
+      success: true,
+      message: 'Template updated successfully',
+      data: tempStore,
+    });
+  } catch (error: any) {
+    console.error('updateTemplate error:', error);
+    const statusCode = error.statusCode ?? 500;
+    const message = statusCode !== 500 ? error.message : 'Internal server error';
+    return res.status(statusCode).json({ success: false, message });
   }
 };

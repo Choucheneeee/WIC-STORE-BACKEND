@@ -146,26 +146,31 @@ export const createMember = async (req: Request, res: Response) => {
     const nom = nameParts.slice(1).join(' ') || '';
 
     // Create employee
-    const employee = await prisma.employee.create({
-  data: {
-    store_id: storeId,
-    user_id: user.id,
-    prenom,
-    nom,
-    phone: phone || null,
-    is_active: status === 'active',
-  },
-  select: {
-    id: true,
-    prenom: true,
-    nom: true,
-    phone: true,
-    is_active: true,
-    user: {
-      select: { email: true, role: true, created_at: true },
-    },
-  },
-});
+    // NOTE: Cast to `any` on data + result is a temporary workaround because the
+    // Prisma generated client is stale and doesn't yet include the `phone` field
+    // on Employee. Run `npx prisma generate` to remove these casts.
+    const employee = await (prisma.employee.create as any)({
+      data: {
+        store_id: storeId,
+        user_id: user.id,
+        prenom,
+        nom,
+        phone: phone || null,
+        is_active: status === 'active',
+      },
+      include: {
+        user: {
+          select: { email: true, role: true, created_at: true },
+        },
+      },
+    }) as {
+      id: number;
+      prenom: string;
+      nom: string;
+      phone: string | null;
+      is_active: boolean;
+      user: { email: string; role: string; created_at: Date };
+    };
 
     // Update user role if it changed (e.g., from previous role to the new one)
     const expectedDbRole = mapRoleToDbRole(role);

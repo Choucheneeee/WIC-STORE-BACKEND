@@ -7,12 +7,14 @@ const prisma = new PrismaClient();
 // GET all admins (store admins + super admins)
 export const getAdmins = async (req: Request, res: Response) => {
   try {
-    const admins = await prisma.user.findMany({
+    // Cast to `any` is a temporary workaround: the Prisma client is stale and
+    // doesn't yet include `name` / `image` on User. Run `npx prisma generate`.
+    const admins = await (prisma.user.findMany as any)({
       where: {
         OR: [
           { role: 'STORE_ADMIN' },
-          { role: 'SUPER_ADMIN' }
-        ]
+          { role: 'SUPER_ADMIN' },
+        ],
       },
       select: {
         id: true,
@@ -22,18 +24,26 @@ export const getAdmins = async (req: Request, res: Response) => {
         image: true,
         created_at: true,
       },
-      orderBy: { created_at: 'desc' }
-    });
-    // Transform to match frontend expectations
+      orderBy: { created_at: 'desc' },
+    }) as Array<{
+      id: number;
+      name: string | null;
+      email: string;
+      role: string;
+      image: string | null;
+      created_at: Date;
+    }>;
+
     const formatted = admins.map(admin => ({
       id: admin.id,
       name: admin.name,
       email: admin.email,
-      store: '—', // placeholder, can be populated from AdminStore relation later
+      store: '—',
       status: 'active',
       grantedAt: admin.created_at.toISOString().split('T')[0],
-      image: admin.image
+      image: admin.image,
     }));
+
     res.json(formatted);
   } catch (error) {
     console.error(error);
@@ -81,8 +91,8 @@ export const createAdmin = async (req: Request, res: Response) => {
     let userRole = role === 'super_admin' ? 'SUPER_ADMIN' : 'STORE_ADMIN';
     let userType = role === 'super_admin' ? 'superadmin' : 'adminstore';
 
-    // Create user
-    const newUser = await prisma.user.create({
+    // Create user — cast needed until `npx prisma generate` is run
+    const newUser = await (prisma.user.create as any)({
       data: {
         name: name.trim(),
         email,
@@ -98,8 +108,15 @@ export const createAdmin = async (req: Request, res: Response) => {
         role: true,
         image: true,
         created_at: true,
-      }
-    });
+      },
+    }) as {
+      id: number;
+      name: string | null;
+      email: string;
+      role: string;
+      image: string | null;
+      created_at: Date;
+    };
 
     // If store admin, also create an AdminStore record (optional)
     if (role === 'store_admin') {

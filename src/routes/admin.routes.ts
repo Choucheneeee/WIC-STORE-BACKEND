@@ -11,19 +11,38 @@ import { requirePermission } from '../middleware/role.middleware';
 
 const router = Router();
 
-// All admin routes require authentication and SUPER_ADMIN permission
+// All /api/admin/* routes require a valid JWT first
 router.use(auth);
-router.use(requirePermission('MANAGE_PLATFORM_ADMINS'));
 
-// ─── Existing routes (untouched) ─────────────────────────────────────────────
-router.get('/store-admins', getAdmins);
-router.post('/store-admins', upload.single('image'), createAdmin);
+// ─── Dashboard routes — SUPER_ADMIN only (VIEW_ADMIN_DASHBOARD) ──────────────
+// GET /api/admin/dashboard/stats
+router.get(
+  '/dashboard/stats',
+  requirePermission('VIEW_ADMIN_DASHBOARD'),
+  getDashboardStatsHandler
+);
 
-// ─── Sprint 4: new routes ─────────────────────────────────────────────────────
-// GET /api/admin/dashboard/stats — platform-wide statistics
-router.get('/dashboard/stats', getDashboardStatsHandler);
+// GET /api/admin/stores
+router.get(
+  '/stores',
+  requirePermission('VIEW_ADMIN_DASHBOARD'),
+  getAdminStoresHandler
+);
 
-// GET /api/admin/stores — all stores with owner info
-router.get('/stores', getAdminStoresHandler);
+// ─── Admin management routes — SUPER_ADMIN only (MANAGE_PLATFORM_ADMINS) ─────
+// GET /api/admin/store-admins
+router.get(
+  '/store-admins',
+  requirePermission('MANAGE_PLATFORM_ADMINS'),
+  getAdmins
+);
+
+// POST /api/admin/store-admins
+router.post(
+  '/store-admins',
+  requirePermission('MANAGE_PLATFORM_ADMINS'),
+  upload.single('image'),
+  createAdmin
+);
 
 export default router;

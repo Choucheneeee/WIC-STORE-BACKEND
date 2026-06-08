@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { login, register, logout, getMe, updateMe, changePassword } from '../controllers/auth.controller';
+import { login, register, logout, getMe, updateMe, changePassword, loginAdmin } from '../controllers/auth.controller';
 import { auth } from '../middleware/auth.middleware';
 
 const router = Router();
@@ -8,6 +8,9 @@ const router = Router();
 router.post('/register', register);
 router.post('/login', login);
 router.post('/logout', logout);
+
+// Platform-admin-only login (rejects non-SUPER_ADMIN accounts)
+router.post('/login-admin', loginAdmin);
 
 // ─── Protected routes (JWT required) ─────────────────────────────────────────
 router.get('/me', auth, getMe);

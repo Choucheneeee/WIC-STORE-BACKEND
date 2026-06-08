@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import { PrismaClient } from '@prisma/client';
+import { getDashboardStats, getAdminStores } from '../services/admin.service';
 
 const prisma = new PrismaClient();
 
@@ -150,5 +151,27 @@ export const createAdmin = async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Create admin error:', error);
     res.status(500).json({ message: 'Internal server error' });
+  }
+};
+
+// ─── GET /api/admin/dashboard/stats ──────────────────────────────────────────
+export const getDashboardStatsHandler = async (req: Request, res: Response) => {
+  try {
+    const stats = await getDashboardStats();
+    res.status(200).json({ success: true, data: stats });
+  } catch (error) {
+    console.error('getDashboardStats error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── GET /api/admin/stores ────────────────────────────────────────────────────
+export const getAdminStoresHandler = async (req: Request, res: Response) => {
+  try {
+    const stores = await getAdminStores();
+    res.status(200).json({ success: true, data: stores });
+  } catch (error) {
+    console.error('getAdminStores error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };

@@ -31,12 +31,12 @@ export const selectstoretemplate = async (req: AuthRequest, res: Response) => {
     const template = await prisma.template.findUnique({ where: { id: templateId } });
     if (!template) return res.status(404).json({ error: 'Template not found' });
 
-    // ✅ Delete any existing row for this store (no matter which template)
+    // Delete any existing row for this store (no matter which template)
     await prisma.tempStore.deleteMany({
       where: { store_id: storeIdNum },
     });
 
-    // ✅ Create a fresh row with the new template (always active)
+    // Create a fresh row with the new template (always active)
     const tempStore = await prisma.tempStore.create({
       data: {
         store_id: storeIdNum,
@@ -62,14 +62,12 @@ export const createStore = async (req: AuthRequest, res: Response) => {
   try {
     const { name, address, ville, description, latitude, longitude, phone, categorie_id } = req.body;
 
-    // Validate required fields
     if (!name || !address || !ville || !description || !categorie_id) {
       return res.status(400).json({
         message: "Name, address, ville, description and categorie_id are required",
       });
     }
 
-    // Extract token and user ID (your existing logic is fine)
     const token = req.header("Authorization")?.replace("Bearer ", "");
     let userId: number | null = null;
     if (token) {
@@ -86,7 +84,6 @@ export const createStore = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: "Unauthorized" });
     }
 
-    // Find the admin store for this user
     const existAdminStore = await prisma.adminStore.findFirst({
       where: { user_id: userId },
     });
@@ -94,7 +91,6 @@ export const createStore = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: "Admin store not found for this user" });
     }
 
-    // Verify the category exists
     const existCategorie = await prisma.categorie.findFirst({
       where: { id: Number(categorie_id) },
     });
@@ -102,7 +98,6 @@ export const createStore = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: "Category not found" });
     }
 
-    // Create the store
     const store = await prisma.store.create({
       data: {
         name,
@@ -158,7 +153,6 @@ export const mystore = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: "Admin store not found for this user" });
     }
 
-    // ✅ Use findMany to get all stores (not just first)
     const stores = await prisma.store.findMany({
       where: { adminstore_id: existAdminStore.id },
       include: {
@@ -166,7 +160,6 @@ export const mystore = async (req: AuthRequest, res: Response) => {
       },
     });
 
-    // Return array (empty array if none)
     return res.json(stores);
   } catch (error) {
     console.error("mystore error:", error);
@@ -200,7 +193,6 @@ export const storebyid = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: "Admin store not found for this user" });
     }
 
-    // ✅ Use findFirst to get the specific store by ID
     const store = await prisma.store.findFirst({
       where: { id: Number(id), adminstore_id: existAdminStore.id },
       include: {
@@ -221,26 +213,111 @@ export const storebyid = async (req: AuthRequest, res: Response) => {
 
 export const getstoretemplate = async (req: AuthRequest, res: Response) => {
   try {
-    const storeId = req.params.id;
+    const storeId = String(req.params.id);
     if (!storeId) return res.status(400).json({ error: 'Missing store ID' });
-    
-    // Convert to number if your store.id is Int
+
     const storeIdNum = parseInt(storeId, 10);
     if (isNaN(storeIdNum)) return res.status(400).json({ error: 'Invalid store ID' });
 
     const tempStore = await prisma.tempStore.findFirst({
       where: { store_id: storeIdNum, is_active: true },
-      select: { template_id: true, color_config: true,json_config: true,data_config: true },   // only get the template_id and color_config
+      select: { template_id: true, color_config: true, json_config: true, data_config: true },
     });
 
     if (!tempStore) {
-      // No active template – return null (not an error)
       return res.status(200).json({ templateId: null });
     }
 
-    res.status(200).json({ templateId: tempStore.template_id ,message: 'Active template found for this store' ,design: tempStore.color_config,json_config: tempStore.json_config,data_config: tempStore.data_config});
+    res.status(200).json({
+      templateId: tempStore.template_id,
+      message: 'Active template found for this store',
+      design: tempStore.color_config,
+      json_config: tempStore.json_config,
+      data_config: tempStore.data_config,
+    });
   } catch (error) {
     console.error('Error retrieving template:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+/**
+ * GET /api/store/:id/storefront
+ * Public endpoint — returns everything needed to render the store's published site.
+ * No authentication required (the storefront is public).
+ */
+export const getStorefront = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(String(req.params.id), 10);
+    if (isNaN(storeId)) {
+      return res.status(400).json({ error: 'Invalid store ID' });
+    }
+
+    // 1. Load the store with its category
+    const store = await prisma.store.findUnique({
+      where: { id: storeId },
+      include: { categorie: true },
+    });
+
+    if (!store) {
+      return res.status(404).json({ error: 'Store not found' });
+    }
+
+    // 2. Load the active TempStore (template config + design)
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeId, is_active: true },
+      include: {
+        template: {
+          select: {
+            id: true,
+            name: true,
+            display_name: true,
+            template_key: true,
+            json_config: true,
+            demo_data: true,
+            design: true,
+            preview_image: true,
+          },
+        },
+      },
+    });
+
+    // 3. Load products for this store
+    const products = await prisma.product.findMany({
+      where: { store_id: storeId },
+      orderBy: { created_at: 'desc' },
+    });
+
+    // 4. Build the response
+    return res.status(200).json({
+      store: {
+        id: store.id,
+        name: store.name,
+        description: store.description,
+        address: store.address,
+        ville: store.ville,
+        phone: store.phone,
+        latitude: store.latitude,
+        longitude: store.longitude,
+        is_active: store.is_active,
+        categorie: store.categorie,
+      },
+      tempStore: tempStore
+        ? {
+            id: tempStore.id,
+            template_id: tempStore.template_id,
+            json_config: tempStore.json_config,
+            data_config: tempStore.data_config,
+            color_config: tempStore.color_config,
+            is_active: tempStore.is_active,
+            subdomain: tempStore.subdomain,
+            template: tempStore.template,
+          }
+        : null,
+      products,
+    });
+  } catch (error) {
+    console.error('getStorefront error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
   }
 };

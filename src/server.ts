@@ -1,6 +1,7 @@
 import express from 'express';
 import authRoutes from './routes/auth.routes'; 
 import storeRoutes from './routes/store.routes'; 
+import publicRoutes from './routes/public.routes';
 import { PrismaClient } from '@prisma/client';
 import { errorHandler } from "./middleware/error.middleware";
 import templatesRoutes from './routes/templates.route';
@@ -22,6 +23,7 @@ const prisma = new PrismaClient({
 app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use("/api/store", storeRoutes);
+app.use('/api/public', publicRoutes);
 app?.use('/api/templates', templatesRoutes);
 app.use('/api/categories', categorieRoutes);
 app.use('/api/admin', adminRoutes);

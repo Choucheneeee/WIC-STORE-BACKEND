@@ -2,8 +2,24 @@ import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { AuthRequest } from "../middleware/auth.middleware";
 import jwt from "jsonwebtoken";
-import { updateStoreDesign, updateStoreLayout, updateStoreTemplate } from "../services/store.service";
-import { UpdateDesignBody, UpdateLayoutBody, UpdateTemplateBody } from "../types/store.types";
+import {
+  updateStoreDesign,
+  updateStoreLayout,
+  updateStoreTemplate,
+  getStoreSubdomain,
+  setStoreSubdomain,
+  checkSubdomainAvailability,
+  getStoreContent,
+  updateStoreContent,
+  getPublicStoreBySubdomain,
+} from "../services/store.service";
+import {
+  UpdateDesignBody,
+  UpdateLayoutBody,
+  UpdateTemplateBody,
+  UpdateSubdomainBody,
+  UpdateContentBody,
+} from "../types/store.types";
 
 const prisma = new PrismaClient();
 
@@ -346,5 +362,115 @@ export const updateTemplate = async (req: AuthRequest, res: Response) => {
     const statusCode = error.statusCode ?? 500;
     const message = statusCode !== 500 ? error.message : 'Internal server error';
     return res.status(statusCode).json({ success: false, message });
+  }
+};
+
+// ─── GET /api/store/:id/subdomain ─────────────────────────────────────────────
+export const getSubdomain = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const result = await getStoreSubdomain(userId, storeId);
+    return res.status(200).json({ success: true, data: result });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
+  }
+};
+
+// ─── PUT /api/store/:id/subdomain ─────────────────────────────────────────────
+export const setSubdomain = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const { subdomain } = req.body as UpdateSubdomainBody;
+    if (!subdomain || typeof subdomain !== 'string') {
+      return res.status(400).json({ success: false, message: 'subdomain is required' });
+    }
+
+    const result = await setStoreSubdomain(userId, storeId, subdomain);
+    return res.status(200).json({
+      success: true,
+      message: 'Subdomain updated successfully',
+      data: result,
+    });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
+  }
+};
+
+// ─── GET /api/store/check-subdomain?subdomain=foo&excludeStoreId=3 ────────────
+export const checkSubdomain = async (req: AuthRequest, res: Response) => {
+  try {
+    const { subdomain, excludeStoreId } = req.query as { subdomain?: string; excludeStoreId?: string };
+    if (!subdomain) return res.status(400).json({ success: false, message: 'subdomain query param is required' });
+
+    const excludeId = excludeStoreId ? parseInt(excludeStoreId, 10) : undefined;
+    const result = await checkSubdomainAvailability(subdomain, isNaN(excludeId as number) ? undefined : excludeId);
+    return res.status(200).json({ success: true, data: result });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── GET /api/store/:id/content ───────────────────────────────────────────────
+export const getContent = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const result = await getStoreContent(userId, storeId);
+    return res.status(200).json({ success: true, data: result });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
+  }
+};
+
+// ─── PUT /api/store/:id/content ───────────────────────────────────────────────
+export const updateContent = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const { content } = req.body as UpdateContentBody;
+    if (!content || typeof content !== 'object' || Array.isArray(content)) {
+      return res.status(400).json({ success: false, message: 'content must be a non-null object' });
+    }
+
+    const result = await updateStoreContent(userId, storeId, content);
+    return res.status(200).json({
+      success: true,
+      message: 'Store content updated successfully',
+      data: result,
+    });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
+  }
+};
+
+// ─── GET /api/public/store/:subdomain — NO AUTH ───────────────────────────────
+export const getPublicStore = async (req: AuthRequest, res: Response) => {
+  try {
+    const subdomain = Array.isArray(req.params.subdomain) ? req.params.subdomain[0] : req.params.subdomain;
+    if (!subdomain) return res.status(400).json({ success: false, message: 'subdomain is required' });
+
+    const data = await getPublicStoreBySubdomain(subdomain);
+    return res.status(200).json({ success: true, data });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
   }
 };

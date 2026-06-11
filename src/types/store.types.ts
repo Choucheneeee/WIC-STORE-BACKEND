@@ -23,3 +23,39 @@ export interface UpdateLayoutBody {
 export interface UpdateTemplateBody {
   template_id: string;
 }
+
+// ─── Subdomain ────────────────────────────────────────────────────────────────
+
+export interface UpdateSubdomainBody {
+  subdomain: string;
+}
+
+// ─── Store content (title, slogan, hero, about, footer, contact) ──────────────
+
+export interface StoreContentContact {
+  phone?: string;
+  email?: string;
+  address?: string;
+}
+
+export interface StoreContent {
+  store?: {
+    title?: string;
+    slogan?: string;
+  };
+  hero?: {
+    title?: string;
+    subtitle?: string;
+  };
+  about?: {
+    text?: string;
+  };
+  footer?: {
+    text?: string;
+  };
+  contact?: StoreContentContact;
+}
+
+export interface UpdateContentBody {
+  content: StoreContent;
+}

@@ -8,6 +8,11 @@ import {
   updateDesign,
   updateLayout,
   updateTemplate,
+  getSubdomain,
+  setSubdomain,
+  checkSubdomain,
+  getContent,
+  updateContent,
 } from '../controllers/store.controller';
 import { auth } from '../middleware/auth.middleware';
 
@@ -20,7 +25,7 @@ router.get('/mystore/:id', storebyid);
 router.post('/select/:id', selectstoretemplate);
 router.get('/:id/template', getstoretemplate);
 
-// ─── Sprint 3: new routes ─────────────────────────────────────────────────────
+// ─── Template / design / layout ──────────────────────────────────────────────
 // PUT /api/store/:id/design   — save color/typography/spacing/effects/buttons
 router.put('/:id/design', auth, updateDesign);
 
@@ -29,5 +34,22 @@ router.put('/:id/layout', auth, updateLayout);
 
 // PUT /api/store/:id/template — swap the active template
 router.put('/:id/template', auth, updateTemplate);
+
+// ─── Subdomain ────────────────────────────────────────────────────────────────
+// GET  /api/store/check-subdomain?subdomain=foo[&excludeStoreId=3]  — availability check (auth optional but protected)
+router.get('/check-subdomain', auth, checkSubdomain);
+
+// GET  /api/store/:id/subdomain  — read current subdomain
+router.get('/:id/subdomain', auth, getSubdomain);
+
+// PUT  /api/store/:id/subdomain  — set / change subdomain
+router.put('/:id/subdomain', auth, setSubdomain);
+
+// ─── Store content (title, slogan, hero, about, footer, contact) ──────────────
+// GET  /api/store/:id/content
+router.get('/:id/content', auth, getContent);
+
+// PUT  /api/store/:id/content
+router.put('/:id/content', auth, updateContent);
 
 export default router;

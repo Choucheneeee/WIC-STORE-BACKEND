@@ -1,4 +1,25 @@
 import prisma from '../db';
+import { Prisma } from '@prisma/client';
+import type { StoreContent } from '../types/store.types';
+
+// ─── Subdomain validation ──────────────────────────────────────────────────────
+const SUBDOMAIN_REGEX = /^[a-z0-9]([a-z0-9-]{1,48}[a-z0-9])?$/;
+
+const RESERVED_SUBDOMAINS = new Set([
+  'admin', 'api', 'www', 'mail', 'ftp', 'app', 'dashboard', 'login',
+  'register', 'superadmin', 'support', 'help', 'dev', 'test',
+  'static', 'cdn', 'assets', 'blog', 'shop', 'store', 'wic', 'wicstore',
+]);
+
+export function validateSubdomain(value: string): string | null {
+  if (!value || typeof value !== 'string') return 'Subdomain is required';
+  const s = value.toLowerCase().trim();
+  if (s.length < 3) return 'Subdomain must be at least 3 characters';
+  if (s.length > 50) return 'Subdomain must be at most 50 characters';
+  if (!SUBDOMAIN_REGEX.test(s)) return 'Subdomain may only contain lowercase letters, numbers, and hyphens. Cannot start or end with a hyphen.';
+  if (RESERVED_SUBDOMAINS.has(s)) return `"${s}" is a reserved word and cannot be used as a subdomain`;
+  return null; // valid
+}
 
 // ─── Shared helper ────────────────────────────────────────────────────────────
 /**
@@ -49,7 +70,7 @@ export async function updateStoreDesign(
     where: { id: tempStore.id },
     data: {
       // Wrap in the envelope shape the frontend already expects when reading back
-      color_config: { designSettings },
+      color_config: { designSettings } as Prisma.InputJsonValue,
       updated_at: new Date(),
     },
     select: { id: true, color_config: true },
@@ -73,7 +94,7 @@ export async function updateStoreLayout(
   const updated = await prisma.tempStore.update({
     where: { id: tempStore.id },
     data: {
-      json_config: jsonConfig,
+      json_config: jsonConfig as Prisma.InputJsonValue,
       updated_at: new Date(),
     },
     select: { id: true, json_config: true },
@@ -138,13 +159,220 @@ export async function updateStoreTemplate(
     data: {
       store_id: storeId,
       template_id: templateId,
-      json_config: (template.json_config as Record<string, unknown>) || {},
-      data_config: (template.demo_data as Record<string, unknown>) || {},
-      color_config: (template.design as Record<string, unknown>) || {},
+      json_config: (template.json_config ?? {}) as Prisma.InputJsonValue,
+      data_config: (template.demo_data ?? {}) as Prisma.InputJsonValue,
+      color_config: (template.design ?? Prisma.JsonNull) as Prisma.InputJsonValue,
       is_active: true,
     },
     select: { id: true, template_id: true, store_id: true },
   });
 
   return tempStore;
+}
+
+// ─── Shared ownership helper (no TempStore required) ─────────────────────────
+async function verifyStoreOwnership(userId: number, storeId: number) {
+  const adminStore = await prisma.adminStore.findFirst({
+    where: { user_id: userId },
+    include: { stores: { where: { id: storeId } } },
+  });
+  if (!adminStore || adminStore.stores.length === 0) {
+    const err: any = new Error('Store not found or access denied');
+    err.statusCode = 403;
+    throw err;
+  }
+  return adminStore.stores[0];
+}
+
+// ─── GET /api/store/:id/subdomain ─────────────────────────────────────────────
+export async function getStoreSubdomain(
+  userId: number,
+  storeId: number
+): Promise<{ subdomain: string | null }> {
+  const store = await verifyStoreOwnership(userId, storeId);
+  return { subdomain: (store as any).subdomain ?? null };
+}
+
+// ─── POST/PUT /api/store/:id/subdomain ────────────────────────────────────────
+export async function setStoreSubdomain(
+  userId: number,
+  storeId: number,
+  subdomain: string
+): Promise<{ subdomain: string | null }> {
+  const normalised = subdomain.toLowerCase().trim();
+
+  // Validate format
+  const error = validateSubdomain(normalised);
+  if (error) {
+    const err: any = new Error(error);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // Confirm ownership
+  await verifyStoreOwnership(userId, storeId);
+
+  // Check uniqueness (exclude this store itself so updates work)
+  const conflict = await prisma.store.findFirst({
+    where: { subdomain: normalised, NOT: { id: storeId } },
+    select: { id: true },
+  });
+  if (conflict) {
+    const err: any = new Error('This subdomain is already taken');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const updated = await prisma.store.update({
+    where: { id: storeId },
+    data: { subdomain: normalised },
+    select: { subdomain: true },
+  });
+
+  return { subdomain: updated.subdomain };
+}
+
+// ─── GET /api/store/check-subdomain ──────────────────────────────────────────
+export async function checkSubdomainAvailability(
+  subdomain: string,
+  excludeStoreId?: number
+): Promise<{ available: boolean; error?: string }> {
+  const normalised = subdomain.toLowerCase().trim();
+  const validationError = validateSubdomain(normalised);
+  if (validationError) return { available: false, error: validationError };
+
+  const where: any = { subdomain: normalised };
+  if (excludeStoreId) where.NOT = { id: excludeStoreId };
+
+  const existing = await prisma.store.findFirst({
+    where,
+    select: { id: true },
+  });
+
+  return { available: !existing };
+}
+
+// ─── GET /api/store/:id/content ───────────────────────────────────────────────
+export async function getStoreContent(
+  userId: number,
+  storeId: number
+): Promise<{ content: StoreContent }> {
+  const store = await verifyStoreOwnership(userId, storeId);
+  const raw = (store as any).content;
+  return { content: (raw as StoreContent) || {} };
+}
+
+// ─── PUT /api/store/:id/content ───────────────────────────────────────────────
+export async function updateStoreContent(
+  userId: number,
+  storeId: number,
+  incoming: StoreContent
+): Promise<{ content: StoreContent }> {
+  const store = await verifyStoreOwnership(userId, storeId);
+
+  // Merge with existing content so a partial update doesn't wipe other fields
+  const existing = ((store as any).content as StoreContent) || {};
+  const merged: StoreContent = {
+    store: { ...existing.store, ...incoming.store },
+    hero: { ...existing.hero, ...incoming.hero },
+    about: { ...existing.about, ...incoming.about },
+    footer: { ...existing.footer, ...incoming.footer },
+    contact: { ...existing.contact, ...incoming.contact },
+  };
+
+  const updated = await prisma.store.update({
+    where: { id: storeId },
+    data: { content: merged as Prisma.InputJsonValue },
+    select: { content: true },
+  });
+
+  return { content: updated.content as StoreContent };
+}
+
+// ─── GET /api/public/store/:subdomain ─────────────────────────────────────────
+/**
+ * Public endpoint — no auth required.
+ * Returns everything the storefront renderer needs: store identity, content,
+ * active template config, and the category (for theme lookup).
+ */
+export async function getPublicStoreBySubdomain(subdomain: string) {
+  const normalised = subdomain.toLowerCase().trim();
+
+  const store = await prisma.store.findUnique({
+    where: { subdomain: normalised },
+    select: {
+      id: true,
+      name: true,
+      subdomain: true,
+      description: true,
+      phone: true,
+      address: true,
+      ville: true,
+      latitude: true,
+      longitude: true,
+      is_active: true,
+      content: true,
+      categorie: {
+        select: { id: true, nom: true },
+      },
+      tempstores: {
+        where: { is_active: true },
+        take: 1,
+        select: {
+          id: true,
+          logo: true,
+          json_config: true,
+          data_config: true,
+          color_config: true,
+          template: {
+            select: {
+              id: true,
+              name: true,
+              display_name: true,
+              template_key: true,
+              category_id: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!store) {
+    const err: any = new Error('Store not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (!store.is_active) {
+    const err: any = new Error('This store is not currently available');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const activeTheme = store.tempstores[0] ?? null;
+
+  return {
+    id: store.id,
+    name: store.name,
+    subdomain: store.subdomain,
+    description: store.description,
+    phone: store.phone,
+    address: store.address,
+    ville: store.ville,
+    latitude: store.latitude,
+    longitude: store.longitude,
+    content: store.content,
+    categorie: store.categorie,
+    theme: activeTheme
+      ? {
+          id: activeTheme.id,
+          logo: activeTheme.logo,
+          json_config: activeTheme.json_config,
+          data_config: activeTheme.data_config,
+          color_config: activeTheme.color_config,
+          template: activeTheme.template,
+        }
+      : null,
+  };
 }

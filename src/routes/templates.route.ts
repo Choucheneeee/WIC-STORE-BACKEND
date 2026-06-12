@@ -5,10 +5,16 @@ import { auth } from '../middleware/auth.middleware';
 
 const router = Router();
 
-router.post("/createStore", createtemplate);
+// POST /api/templates/createStore — SUPER_ADMIN only
+router.post('/createStore', auth, requirePermission('MANAGE_PLATFORM_ADMINS'), createtemplate);
+
+// GET /api/templates — public (template gallery)
 router.get('/', getTemplates);
-router.get('/:id', getTemplateById);    
 
+// GET /api/templates/:id — public (template preview)
+router.get('/:id', getTemplateById);
 
+// GET /api/templates/tempstore/:storeId — protected in controller, kept here for reference
 router.get('/tempstore/:storeId', getTempStoreByStoreId);
-export default router;  
+
+export default router;

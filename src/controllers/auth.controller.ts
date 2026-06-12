@@ -59,8 +59,21 @@ export const register = async (req: Request, res: Response) => {
       }
     });
 
+    // Generate JWT — identical payload to login so all downstream middleware works
+    const token = jwt.sign(
+      {
+        id: user.id,
+        email: user.email,
+        user_type: user.user_type,
+        adminstore: adminstore.id
+      },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
     res.status(201).json({
       message: "User created successfully ✅",
+      token,
       user: {
         id: user.id,
         email: user.email,
@@ -120,6 +133,13 @@ export const login = async (req: Request, res: Response) => {
 
     // Get adminstore (where phone is now stored)
     const adminstore = user.adminstores[0];
+
+    // Guard: every adminstore user must have an AdminStore record
+    if (!adminstore) {
+      return res.status(401).json({
+        message: 'Account setup incomplete — no store profile found'
+      });
+    }
 
     // Create token
     const token = jwt.sign(

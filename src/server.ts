@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import authRoutes from "./routes/auth.routes";
 import storeRoutes from "./routes/store.routes";
+import profileRoutes from "./routes/profile.routes";
 import { PrismaClient } from "@prisma/client";
 import { errorHandler } from "./middleware/error.middleware";
 import templatesRoutes from "./routes/templates.route";
@@ -33,6 +34,9 @@ const prisma = new PrismaClient({
 
 // Auth routes (login/register for all user types)
 app.use("/api/auth", authRoutes);
+
+// Profile routes (get/update logged-in user profile + password)
+app.use("/api/profile", profileRoutes);
 
 // Store routes (for adminstore)
 app.use("/api/store", storeRoutes);

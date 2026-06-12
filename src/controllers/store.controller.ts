@@ -321,3 +321,99 @@ export const getStorefront = async (req: AuthRequest, res: Response) => {
     return res.status(500).json({ error: 'Internal server error' });
   }
 };
+
+/**
+ * PATCH /api/store/:id/design
+ * Sauvegarde designSettings dans color_config du TempStore actif.
+ * Le body peut être { designSettings: {...} } ou directement l'objet DesignSettings.
+ */
+export const saveDesign = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(String(req.params.id), 10);
+    if (isNaN(storeId)) return res.status(400).json({ error: 'Invalid store ID' });
+
+    // Vérifier que l'utilisateur possède ce store
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
+    if (!adminStore) return res.status(403).json({ error: 'Not an admin store account' });
+
+    const storeExists = await prisma.store.findFirst({
+      where: { id: storeId, adminstore_id: adminStore.id },
+    });
+    if (!storeExists) return res.status(404).json({ error: 'Store not found or access denied' });
+
+    // Trouver le TempStore actif
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeId, is_active: true },
+    });
+    if (!tempStore) return res.status(404).json({ error: 'No active template found for this store' });
+
+    // Construire color_config : on accepte { designSettings } ou l'objet brut
+    const body = req.body;
+    const colorConfig = body.designSettings
+      ? { designSettings: body.designSettings }
+      : { designSettings: body };
+
+    const updated = await prisma.tempStore.update({
+      where: { id: tempStore.id },
+      data: { color_config: colorConfig },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Design saved successfully',
+      color_config: updated.color_config,
+    });
+  } catch (error) {
+    console.error('saveDesign error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+/**
+ * PATCH /api/store/:id/layout
+ * Sauvegarde json_config (sections) dans le TempStore actif.
+ * Le body doit être { json_config: {...} }.
+ */
+export const saveLayout = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(String(req.params.id), 10);
+    if (isNaN(storeId)) return res.status(400).json({ error: 'Invalid store ID' });
+
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
+    if (!adminStore) return res.status(403).json({ error: 'Not an admin store account' });
+
+    const storeExists = await prisma.store.findFirst({
+      where: { id: storeId, adminstore_id: adminStore.id },
+    });
+    if (!storeExists) return res.status(404).json({ error: 'Store not found or access denied' });
+
+    // Trouver le TempStore actif
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeId, is_active: true },
+    });
+    if (!tempStore) return res.status(404).json({ error: 'No active template found for this store' });
+
+    const { json_config } = req.body;
+    if (!json_config) return res.status(400).json({ error: 'json_config is required' });
+
+    const updated = await prisma.tempStore.update({
+      where: { id: tempStore.id },
+      data: { json_config },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Layout saved successfully',
+      json_config: updated.json_config,
+    });
+  } catch (error) {
+    console.error('saveLayout error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};

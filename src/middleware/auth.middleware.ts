@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
+// Extend Express Request to carry the decoded JWT payload
 export interface AuthRequest extends Request {
   user?: {
     id: number;
@@ -11,7 +12,8 @@ export interface AuthRequest extends Request {
   };
 }
 
-export const auth = (req: AuthRequest, res: Response, next: NextFunction) => {
+// auth middleware — accepts base Request and casts internally so router.use() is happy
+export const auth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader?.startsWith("Bearer ")) {

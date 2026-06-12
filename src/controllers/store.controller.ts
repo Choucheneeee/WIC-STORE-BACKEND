@@ -2,6 +2,24 @@ import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { AuthRequest } from "../middleware/auth.middleware";
 import jwt from "jsonwebtoken";
+import {
+  updateStoreDesign,
+  updateStoreLayout,
+  updateStoreTemplate,
+  getStoreSubdomain,
+  setStoreSubdomain,
+  checkSubdomainAvailability,
+  getStoreContent,
+  updateStoreContent,
+  getPublicStoreBySubdomain,
+} from "../services/store.service";
+import {
+  UpdateDesignBody,
+  UpdateLayoutBody,
+  UpdateTemplateBody,
+  UpdateSubdomainBody,
+  UpdateContentBody,
+} from "../types/store.types";
 
 const prisma = new PrismaClient();
 

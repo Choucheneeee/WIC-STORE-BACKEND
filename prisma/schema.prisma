@@ -9,12 +9,15 @@ datasource db {
 
 model User {
   id          Int          @id @default(autoincrement())
+  name        String?      @db.VarChar(255)        // added
   email       String       @unique @db.VarChar(255)
   password    String       @db.VarChar(255)
   role        String       @default("USER")
+  user_type   String       @default("adminstore") @db.VarChar(50)
+  image       String?      @db.VarChar(500)        // added
   updated_at  DateTime?    @map("updated_at")
   created_at  DateTime     @default(now()) @map("created_at")
-  user_type   String       @default("adminstore") @db.VarChar(50)
+  
   adminstores AdminStore[]
   employees   Employee[]
 
@@ -31,6 +34,8 @@ model Store {
   adminstore_id Int
   is_active     Boolean     @default(false)
   categorie_id  Int
+  subdomain     String?     @unique @db.VarChar(100) // store's public subdomain: barista.wicstore.com
+  content       Json?       // store content: title, slogan, hero, about, footer, contact
   created_at    DateTime    @default(now()) @map("created_at")
   update_at     DateTime    @default(now()) @map("update_at")
   latitude      Float?
@@ -44,6 +49,7 @@ model Store {
 
   @@index([adminstore_id], map: "store_adminstore_id_fkey")
   @@index([categorie_id], map: "categorie_id_fkey")
+  @@index([subdomain])
   @@map("store")
 }
 
@@ -52,6 +58,7 @@ model Employee {
   nom       String  @db.VarChar(70)
   prenom    String  @db.VarChar(70)
   position  String? @db.VarChar(150)
+  phone     String? @db.VarChar(20)
   store_id  Int
   is_active Boolean @default(true)
   user_id   Int
@@ -155,7 +162,7 @@ model TempStore {
   is_active Boolean @default(false) // Which theme is currently live for the store
 
   // === Domain (only the essentials) ===
-  subdomain String? @unique @db.VarChar(100) // e.g., "monstore" → monstore.wic-store.com
+  // subdomain moved to Store model — it belongs to the store identity, not the theme
 
   // === Store identity ===
   logo String? @db.VarChar(500) // URL to the store logo

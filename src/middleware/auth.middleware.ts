@@ -1,22 +1,32 @@
-// middleware/auth.middleware.ts
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import { verifyAndExtract, DecodedUser } from '../utils/auth';
 
+// Extend Express Request to carry the decoded JWT payload
 export interface AuthRequest extends Request {
-  user?: { id: number; email: string; user_type: string; adminstore?: number };
+  user?: DecodedUser;
 }
 
-export const auth = (req: AuthRequest, res: Response, next: NextFunction) => {
+// auth middleware — accepts base Request and casts internally so router.use() is happy
+export const auth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer  ')) {
-    return res.status(401).json({ error: 'No token provided' });
+  if (!authHeader) {
+    res.status(401).json({ error: 'No token provided' });
+    return;
   }
-  const token = authHeader.substring(7);
+
+  const match = authHeader.match(/^Bearer\s+(.+)$/);
+  if (!match) {
+    res.status(401).json({ error: 'Invalid token format' });
+    return;
+  }
+
+  const token = match[1];
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!);
-    req.user = decoded as any; // Ensure decoded contains `id`
+    const decoded = await verifyAndExtract(token);
+    // Cast to AuthRequest to attach user — safe because we control this middleware chain
+    (req as AuthRequest).user = decoded;
     next();
-  } catch (error) {
-    return res.status(401).json({ error: 'Invalid token' });
+  } catch {
+    res.status(401).json({ error: 'Invalid token' });
   }
 };

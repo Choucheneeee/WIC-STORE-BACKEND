@@ -1,66 +1,100 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../db';
 import { canManageStore } from '../utils/storeAccess';
-import path from 'path'; 
 
+// Extend Express Request with the user and file properties populated by middleware
+interface AuthenticatedRequest extends Request {
+  user?: { id: number; email: string; user_type: string; role?: string };
+  file?: Express.Multer.File;
+}
 
-
-
+// GET /api/product/:productId  — public, no auth required
 export const getProductsByID = async (req: Request, res: Response) => {
-  const productId = parseInt(req.params.productId as string);
+  try {
+    const productId = parseInt(req.params.productId as string);
 
-
-
-  const products = await (prisma as any).product.findMany({
-    where: {
-      id: productId
-    },
-    select: {
-      id: true,
-      name: true,
-      price: true,
-      stock: true,
-      description: true,
-      image: true,
-      store_id: true,
-      created_at: true,
+    if (isNaN(productId)) {
+      return res.status(400).json({ message: 'Invalid product ID' });
     }
-  });
 
-  res.json(products);
-};
-export const getProductsByStore = async (req: Request, res: Response) => {
-  const storeId = parseInt(req.params.storeId as string);
-  const userId = (req as any).user?.id;
-
-  if (!(await canManageStore(userId, storeId))) {
-    return res.status(403).json({
-      message: 'Access denied'
+    const products = await prisma.product.findMany({
+      where: { id: productId },
+      select: {
+        id: true,
+        name: true,
+        price: true,
+        stock: true,
+        description: true,
+        image: true,
+        store_id: true,
+        created_at: true,
+      },
     });
+
+    res.json(products);
+  } catch (error) {
+    console.error('Get product by ID error:', error);
+    res.status(500).json({ message: 'Internal server error' });
   }
-
-  const products = await (prisma as any).product.findMany({
-    where: {
-      store_id: storeId
-    },
-    select: {
-      id: true,
-      name: true
-    }
-  });
-
-  res.json(products);
 };
 
-export const prisma = new PrismaClient();
-export const createProduct = async (req: Request, res: Response) => {
+// GET /api/product/:storeId/products  — protected by auth middleware in routes
+export const getProductsByStore = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.storeId as string);
+    const userId = req.user?.id;
+
+    if (isNaN(storeId)) {
+      return res.status(400).json({ message: 'Invalid store ID' });
+    }
+
+    if (!userId) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    if (!(await canManageStore(userId, storeId))) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const products = await prisma.product.findMany({
+      where: { store_id: storeId },
+      select: {
+        id: true,
+        name: true,
+        price: true,
+        stock: true,
+        description: true,
+        image: true,
+        store_id: true,
+        created_at: true,
+      },
+    });
+
+    res.json(products);
+  } catch (error) {
+    console.error('Get products by store error:', error);
+    res.status(500).json({ message: 'Internal server error' });
+  }
+};
+
+// POST /api/product/:storeId/products  — protected by auth middleware in routes
+export const createProduct = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const storeId = parseInt(req.params.storeId as string);
     const { name, price, stock, description } = req.body;
-    const userId = (req as any).user?.id; // from auth middleware
-    const imageFile = (req as any).file;   // multer single file
+    const userId = req.user?.id;    // populated by auth middleware
+    const imageFile = req.file;     // populated by multer middleware
 
-    // 1. Validate required fields
+    // 1. Guard: auth middleware guarantees userId, but be explicit
+    if (!userId) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    if (isNaN(storeId)) {
+      return res.status(400).json({ message: 'Invalid store ID' });
+    }
+
+    // 2. Validate required fields
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
       return res.status(400).json({ message: 'Product name is required' });
     }
@@ -78,38 +112,36 @@ export const createProduct = async (req: Request, res: Response) => {
       return res.status(400).json({ message: 'Stock must be a non-negative integer' });
     }
 
-    // 2. Check store existence
+    // 3. Check store existence
     const store = await prisma.store.findUnique({ where: { id: storeId } });
     if (!store) {
       return res.status(404).json({ message: 'Store not found' });
     }
 
-    // 3. Authorization (user must own the store or be an employee)
+    // 4. Authorization: user must own the store or be an active employee
     const authorized = await canManageStore(userId, storeId);
     if (!authorized) {
       return res.status(403).json({ message: 'You are not allowed to add products to this store' });
     }
 
-    // 4. Handle image upload (if provided)
+    // 5. Handle optional image upload
     let imagePath: string | null = null;
     if (imageFile) {
-      // store relative path for serving static files
       imagePath = `/uploads/products/${imageFile.filename}`;
     }
 
-    // 5. Create product in database
-    const product = await (prisma as any).product.create({
+    // 6. Create product
+    const product = await prisma.product.create({
       data: {
         name: name.trim(),
         price: parsedPrice,
         stock: parsedStock,
-        description: description ? description.trim() : null,
+        description: description ? (description as string).trim() : null,
         image: imagePath,
         store_id: storeId,
       },
     });
 
-    // 6. Return created product
     res.status(201).json({
       message: 'Product created successfully',
       product: {

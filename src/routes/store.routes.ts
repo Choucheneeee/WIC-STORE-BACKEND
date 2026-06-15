@@ -14,6 +14,7 @@ import {
   getContent,
   updateContent,
   updateStoreSettings,
+  updateTempStoreImages,
 } from '../controllers/store.controller';
 import { auth } from '../middleware/auth.middleware';
 
@@ -55,6 +56,10 @@ router.put('/:id/content', auth, updateContent);
 
 // PUT  /api/store/:id/settings
 router.put('/:id/settings', auth, updateStoreSettings);
+
+
+router.put('/:id/tempstore/images', auth, updateTempStoreImages);
+
 
 
 export default router;

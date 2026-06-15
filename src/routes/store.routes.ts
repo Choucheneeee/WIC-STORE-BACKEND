@@ -13,6 +13,7 @@ import {
   checkSubdomain,
   getContent,
   updateContent,
+  updateStoreSettings,
 } from '../controllers/store.controller';
 import { auth } from '../middleware/auth.middleware';
 
@@ -51,5 +52,9 @@ router.get('/:id/content', auth, getContent);
 
 // PUT  /api/store/:id/content
 router.put('/:id/content', auth, updateContent);
+
+// PUT  /api/store/:id/settings
+router.put('/:id/settings', auth, updateStoreSettings);
+
 
 export default router;

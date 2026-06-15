@@ -226,14 +226,68 @@ export const storebyid = async (req: AuthRequest, res: Response) => {
       },
     });
 
-    if (!store) {
-      return res.status(404).json({ message: "Store not found" });
-    }
+    if (!store) return res.status(404).json({ message: "Store not found" });
 
-    return res.json(store);
+  // Fetch active tempStore to get design config
+  const tempStore = await prisma.tempStore.findFirst({
+    where: { store_id: store.id, is_active: true },
+    select: { color_config: true, template_id: true }
+  });
+
+  // Return store data with added fields
+  const storeWithDesign = {
+    ...store,
+    color_config: tempStore?.color_config || null,
+    template_id: tempStore?.template_id || null
+  };
+
+  return res.json(storeWithDesign);
   } catch (error) {
     console.error("storebyid error:", error);
     return res.status(500).json({ message: "Server error", error: error });
+  }
+}
+
+
+// GET /api/store/:id/design
+// GET /api/store/:id/design
+export const getDesign = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeId, is_active: true },
+      select: { color_config: true }
+    });
+
+    // Fallback default design if none exists
+    const defaultDesign = {
+      colors: { primary: '#1A4D8C', secondary: '#FF6B6B', background: '#FFFFFF', text: '#334155', textLight: '#64748B', border: '#E2E8F0' },
+      typography: { headingFont: "'Inter', sans-serif", bodyFont: "'Inter', sans-serif", baseFontSize: '16px', headingWeights: { h1: 800, h2: 700, h3: 600 } },
+      spacing: { containerMaxWidth: '1200px', sectionPaddingTop: '80px', sectionPaddingBottom: '80px', gutter: '24px' },
+      effects: { boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)', transition: 'all 0.25s ease', borderRadius: '8px' },
+      buttons: {
+        primary: { padding: '12px 28px', textColor: '#FFFFFF', borderRadius: '9999px', backgroundColor: '#1A4D8C' },
+        secondary: { padding: '10px 24px', textColor: '#1A4D8C', borderRadius: '8px', backgroundColor: '#EBF2FC' },
+        outline: { padding: '10px 24px', textColor: '#1A4D8C', borderRadius: '8px', borderColor: '#1A4D8C', backgroundColor: 'transparent' }
+      }
+    };
+
+    if (!tempStore || !tempStore.color_config) {
+      return res.status(200).json({ success: true, data: defaultDesign });
+    }
+
+    // Assume color_config stores { designSettings: {...} } or just the settings object
+    let designSettings = tempStore.color_config as any;
+    if (designSettings.designSettings) designSettings = designSettings.designSettings;
+
+    res.status(200).json({ success: true, data: designSettings });
+  } catch (error) {
+    console.error('getDesign error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
 
@@ -255,6 +309,8 @@ export const getstoretemplate = async (req: AuthRequest, res: Response) => {
       // No active template – return null (not an error)
       return res.status(200).json({ templateId: null });
     }
+
+    console.log('Active template found for store', storeIdNum, 'Template:', tempStore);
 
     res.status(200).json({ templateId: tempStore.template_id ,message: 'Active template found for this store' ,design: tempStore.color_config,json_config: tempStore.json_config,data_config: tempStore.data_config});
   } catch (error) {
@@ -435,6 +491,55 @@ export const getContent = async (req: AuthRequest, res: Response) => {
     return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
   }
 };
+export const updateStoreSettings = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const { name, address, phone, ville, description, slogan, hero_image, cover_image, opening_hours, social_links, latitude, longitude } = req.body;
+
+    // Verify ownership
+    const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
+    if (!adminStore) return res.status(403).json({ success: false, message: 'Access denied' });
+    const store = await prisma.store.findFirst({ where: { id: storeId, adminstore_id: adminStore.id } });
+    if (!store) return res.status(404).json({ success: false, message: 'Store not found' });
+
+    // Prepare update data
+    const updateData: any = {};
+    if (name !== undefined) updateData.name = name;
+    if (address !== undefined) updateData.address = address;
+    if (phone !== undefined) updateData.phone = phone;
+    if (ville !== undefined) updateData.ville = ville;
+    if (description !== undefined) updateData.description = description;
+    if (latitude !== undefined) updateData.latitude = parseFloat(latitude);
+    if (longitude !== undefined) updateData.longitude = parseFloat(longitude);
+
+    // Update content JSON (merge with existing)
+    const existingContent = (store.content as any) || {};
+    const newContent = {
+      ...existingContent,
+      ...(slogan !== undefined && { slogan }),
+      ...(hero_image !== undefined && { hero_image }),
+      ...(cover_image !== undefined && { cover_image }),
+      ...(opening_hours !== undefined && { opening_hours }),
+      ...(social_links !== undefined && { social_links }),
+    };
+    updateData.content = newContent;
+
+    const updatedStore = await prisma.store.update({
+      where: { id: storeId },
+      data: updateData,
+    });
+
+    return res.status(200).json({ success: true, message: 'Settings updated', data: updatedStore });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+console.log('✅ updateStoreSettings exported', typeof updateStoreSettings);
 
 // ─── PUT /api/store/:id/content ───────────────────────────────────────────────
 export const updateContent = async (req: AuthRequest, res: Response) => {

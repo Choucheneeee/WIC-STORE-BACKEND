@@ -2,5 +2,4 @@
 ALTER TABLE `store` ADD COLUMN `description` VARCHAR(255) NULL,
     ADD COLUMN `ville` VARCHAR(50) NULL;
 
--- AlterTable
-ALTER TABLE `user` ADD COLUMN `role` VARCHAR(191) NOT NULL DEFAULT 'USER';
+

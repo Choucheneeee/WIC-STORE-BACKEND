@@ -1,30 +1,27 @@
-import { Router } from "express";
+import { Router } from 'express';
+import { auth } from '../middleware/auth.middleware';
 import {
   getMembers,
-  inviteMember,
+  createMember,
+  updateMember,
   deleteMember,
-  registerEmployeeFromInvitation,
-  getInvitationByToken,
-  employeeLogin,
-  addMember,
-  getEmployeeProfile,
-} from "../controllers/member.controller";
-import { auth } from "../middleware/auth.middleware";
+} from '../controllers/member.controller';
 
 const router = Router();
 
-// Member management (protected - adminstore only)
-router.get("/:storeId/members", auth, getMembers);
-router.post("/:storeId/members", auth, addMember);
-router.post("/:storeId/members/invite", auth, inviteMember);
-router.delete("/:storeId/members/:id", auth, deleteMember);
+// All routes require authentication
+router.use(auth);
 
-// Employee profile (protected - employee)
-router.get("/employee/me", auth, getEmployeeProfile);
+// GET /api/stores/:storeId/members
+router.get('/:storeId/members', getMembers);
 
-// Public routes (no auth required)
-router.get("/invitations/:token", getInvitationByToken);
-router.post("/employee/register", registerEmployeeFromInvitation);
-router.post("/employee/login", employeeLogin);
+// POST /api/stores/:storeId/members
+router.post('/:storeId/members', createMember);
+
+// PUT /api/stores/:storeId/members/:memberId
+router.put('/:storeId/members/:memberId', updateMember);
+
+// DELETE /api/stores/:storeId/members/:memberId
+router.delete('/:storeId/members/:memberId', deleteMember);
 
 export default router;

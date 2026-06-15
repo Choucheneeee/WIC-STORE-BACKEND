@@ -1,15 +1,15 @@
-import express from "express";
-import cors from "cors";
-import authRoutes from "./routes/auth.routes";
-import storeRoutes from "./routes/store.routes";
-import profileRoutes from "./routes/profile.routes";
-import { PrismaClient } from "@prisma/client";
+import express from 'express';
+import authRoutes from './routes/auth.routes'; 
+import storeRoutes from './routes/store.routes'; 
+import publicRoutes from './routes/public.routes';
+import { PrismaClient } from '@prisma/client';
 import { errorHandler } from "./middleware/error.middleware";
-import templatesRoutes from "./routes/templates.route";
-import categorieRoutes from "./routes/categorie.routes";
-import productRoutes from "./routes/product.routes";
-import memberRoutes from "./routes/member.routes";
-import path from "path";
+import templatesRoutes from './routes/templates.route';
+import categorieRoutes from './routes/categorie.routes';
+import productRoutes from './routes/product.routes';
+import memberRoutes from './routes/member.routes';
+import adminRoutes from './routes/admin.routes';
+import path from 'path';
 
 const app = express();
 const PORT = 9876;
@@ -40,31 +40,37 @@ app.use("/api/profile", profileRoutes);
 
 // Store routes (for adminstore)
 app.use("/api/store", storeRoutes);
+app.use('/api/public', publicRoutes);
+app?.use('/api/templates', templatesRoutes);
+app.use('/api/categories', categorieRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/stores', memberRoutes);
+app.use(errorHandler);
 
-// Template routes
-app.use("/api/templates", templatesRoutes);
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
-// Category routes
-app.use("/api/categories", categorieRoutes);
+app.get('/api/hotreload', async (req, res) => {
+  try {
+    res.json({
+      success: true,
+      message: 'Prisma is workingZZZZZZZZZZZZZZZZZZZZZsssssssssssssssssssssZZZZ!',
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  } finally {
+    await prisma.$disconnect();
+  }
+});
 
-// Product routes
-app.use("/api/product", productRoutes);
-
-// Member / Employee / Invitation routes
-// Mounted at /api/stores for: members, invitations, employee auth
-app.use("/api/stores", memberRoutes);
-
-// Static files
-app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
-
-// ============================================
-// Health & Test Endpoints
-// ============================================
-
-app.get("/health", (req, res) => {
-  res.json({
-    status: "healthy",
-    timestamp: new Date().toISOString(),
+app.use(errorHandler);
+// Health check endpoint  D
+app.get('/health', (req, res) => {
+  res.json({ 
+    status: 'healthy',
+    timestamp: new Date().toISOString()
   });
 });
 
@@ -108,6 +114,11 @@ process.on("SIGINT", async () => {
   console.log("Prisma disconnected");
   process.exit(0);
 });
+
+app.use('/api/product', productRoutes);
+app.use('/api/stores', memberRoutes);
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+
 
 app.listen(PORT, () => {
   console.log(` Server running at http://localhost:${PORT}`);

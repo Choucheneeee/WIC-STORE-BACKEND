@@ -1,55 +1,32 @@
-import { Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
+import { Request, Response, NextFunction } from 'express';
+import { verifyAndExtract, DecodedUser } from '../utils/auth';
 
+// Extend Express Request to carry the decoded JWT payload
 export interface AuthRequest extends Request {
-  user?: {
-    id: number;
-    email: string;
-    user_type: string;
-    storeId?: number;
-    role?: string;
-  };
+  user?: DecodedUser;
 }
 
-export const auth = (req: AuthRequest, res: Response, next: NextFunction) => {
+// auth middleware — accepts base Request and casts internally so router.use() is happy
+export const auth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers.authorization;
-
-  if (!authHeader?.startsWith("Bearer ")) {
-    return res.status(401).json({ error: "No token provided" });
+  if (!authHeader) {
+    res.status(401).json({ error: 'No token provided' });
+    return;
   }
 
-  const token = authHeader.substring(7);
+  const match = authHeader.match(/^Bearer\s+(.+)$/);
+  if (!match) {
+    res.status(401).json({ error: 'Invalid token format' });
+    return;
+  }
 
+  const token = match[1];
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any;
-
-    // Attach user data including storeId and role for employees
-    req.user = {
-      id: decoded.id,
-      email: decoded.email,
-      user_type: decoded.user_type,
-      storeId: decoded.storeId,
-      role: decoded.role,
-    };
-
+    const decoded = await verifyAndExtract(token);
+    // Cast to AuthRequest to attach user — safe because we control this middleware chain
+    (req as AuthRequest).user = decoded;
     next();
-  } catch (error) {
-    return res.status(401).json({ error: "Invalid or expired token" });
+  } catch {
+    res.status(401).json({ error: 'Invalid token' });
   }
-};
-
-// Middleware to restrict access to adminstore only
-export const requireAdminStore = (req: AuthRequest, res: Response, next: NextFunction) => {
-  if (req.user?.user_type !== "adminstore") {
-    return res.status(403).json({ error: "Admin store access required" });
-  }
-  next();
-};
-
-// Middleware to restrict access to employee only
-export const requireEmployee = (req: AuthRequest, res: Response, next: NextFunction) => {
-  if (req.user?.user_type !== "store_employee") {
-    return res.status(403).json({ error: "Employee access required" });
-  }
-  next();
 };

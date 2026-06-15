@@ -2,6 +2,24 @@ import { Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { AuthRequest } from "../middleware/auth.middleware";
 import jwt from "jsonwebtoken";
+import {
+  updateStoreDesign,
+  updateStoreLayout,
+  updateStoreTemplate,
+  getStoreSubdomain,
+  setStoreSubdomain,
+  checkSubdomainAvailability,
+  getStoreContent,
+  updateStoreContent,
+  getPublicStoreBySubdomain,
+} from "../services/store.service";
+import {
+  UpdateDesignBody,
+  UpdateLayoutBody,
+  UpdateTemplateBody,
+  UpdateSubdomainBody,
+  UpdateContentBody,
+} from "../types/store.types";
 
 const prisma = new PrismaClient();
 
@@ -213,7 +231,7 @@ export const storebyid = async (req: AuthRequest, res: Response) => {
 
 export const getstoretemplate = async (req: AuthRequest, res: Response) => {
   try {
-    const storeId = String(req.params.id);
+    const storeId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!storeId) return res.status(400).json({ error: 'Missing store ID' });
 
     const storeIdNum = parseInt(storeId, 10);
@@ -241,179 +259,214 @@ export const getstoretemplate = async (req: AuthRequest, res: Response) => {
   }
 };
 
-/**
- * GET /api/store/:id/storefront
- * Public endpoint — returns everything needed to render the store's published site.
- * No authentication required (the storefront is public).
- */
-export const getStorefront = async (req: AuthRequest, res: Response) => {
+// ─── PUT /api/store/:id/design ────────────────────────────────────────────────
+export const updateDesign = async (req: AuthRequest, res: Response) => {
   try {
-    const storeId = parseInt(String(req.params.id), 10);
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
     if (isNaN(storeId)) {
-      return res.status(400).json({ error: 'Invalid store ID' });
+      return res.status(400).json({ success: false, message: 'Invalid store ID' });
     }
 
-    // 1. Load the store with its category
-    const store = await prisma.store.findUnique({
-      where: { id: storeId },
-      include: { categorie: true },
-    });
+    const { designSettings } = req.body as UpdateDesignBody;
 
-    if (!store) {
-      return res.status(404).json({ error: 'Store not found' });
+    if (!designSettings || typeof designSettings !== 'object' || Array.isArray(designSettings)) {
+      return res.status(400).json({ success: false, message: 'designSettings must be a non-null object' });
     }
 
-    // 2. Load the active TempStore (template config + design)
-    const tempStore = await prisma.tempStore.findFirst({
-      where: { store_id: storeId, is_active: true },
-      include: {
-        template: {
-          select: {
-            id: true,
-            name: true,
-            display_name: true,
-            template_key: true,
-            json_config: true,
-            demo_data: true,
-            design: true,
-            preview_image: true,
-          },
-        },
-      },
-    });
-
-    // 3. Load products for this store
-    const products = await prisma.product.findMany({
-      where: { store_id: storeId },
-      orderBy: { created_at: 'desc' },
-    });
-
-    // 4. Build the response
-    return res.status(200).json({
-      store: {
-        id: store.id,
-        name: store.name,
-        description: store.description,
-        address: store.address,
-        ville: store.ville,
-        phone: store.phone,
-        latitude: store.latitude,
-        longitude: store.longitude,
-        is_active: store.is_active,
-        categorie: store.categorie,
-      },
-      tempStore: tempStore
-        ? {
-            id: tempStore.id,
-            template_id: tempStore.template_id,
-            json_config: tempStore.json_config,
-            data_config: tempStore.data_config,
-            color_config: tempStore.color_config,
-            is_active: tempStore.is_active,
-            subdomain: tempStore.subdomain,
-            template: tempStore.template,
-          }
-        : null,
-      products,
-    });
-  } catch (error) {
-    console.error('getStorefront error:', error);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
-};
-
-/**
- * PATCH /api/store/:id/design
- * Sauvegarde designSettings dans color_config du TempStore actif.
- * Le body peut être { designSettings: {...} } ou directement l'objet DesignSettings.
- */
-export const saveDesign = async (req: AuthRequest, res: Response) => {
-  try {
-    const storeId = parseInt(String(req.params.id), 10);
-    if (isNaN(storeId)) return res.status(400).json({ error: 'Invalid store ID' });
-
-    // Vérifier que l'utilisateur possède ce store
-    const userId = req.user?.id;
-    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
-    const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
-    if (!adminStore) return res.status(403).json({ error: 'Not an admin store account' });
-
-    const storeExists = await prisma.store.findFirst({
-      where: { id: storeId, adminstore_id: adminStore.id },
-    });
-    if (!storeExists) return res.status(404).json({ error: 'Store not found or access denied' });
-
-    // Trouver le TempStore actif
-    const tempStore = await prisma.tempStore.findFirst({
-      where: { store_id: storeId, is_active: true },
-    });
-    if (!tempStore) return res.status(404).json({ error: 'No active template found for this store' });
-
-    // Construire color_config : on accepte { designSettings } ou l'objet brut
-    const body = req.body;
-    const colorConfig = body.designSettings
-      ? { designSettings: body.designSettings }
-      : { designSettings: body };
-
-    const updated = await prisma.tempStore.update({
-      where: { id: tempStore.id },
-      data: { color_config: colorConfig },
-    });
+    const updated = await updateStoreDesign(userId, storeId, designSettings);
 
     return res.status(200).json({
       success: true,
-      message: 'Design saved successfully',
-      color_config: updated.color_config,
+      message: 'Design settings updated successfully',
+      data: updated,
     });
-  } catch (error) {
-    console.error('saveDesign error:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+  } catch (error: any) {
+    console.error('updateDesign error:', error);
+    const statusCode = error.statusCode ?? 500;
+    const message = statusCode !== 500 ? error.message : 'Internal server error';
+    return res.status(statusCode).json({ success: false, message });
   }
 };
 
-/**
- * PATCH /api/store/:id/layout
- * Sauvegarde json_config (sections) dans le TempStore actif.
- * Le body doit être { json_config: {...} }.
- */
-export const saveLayout = async (req: AuthRequest, res: Response) => {
+// ─── PUT /api/store/:id/layout ────────────────────────────────────────────────
+export const updateLayout = async (req: AuthRequest, res: Response) => {
   try {
-    const storeId = parseInt(String(req.params.id), 10);
-    if (isNaN(storeId)) return res.status(400).json({ error: 'Invalid store ID' });
-
+    const storeId = parseInt(req.params.id as string, 10);
     const userId = req.user?.id;
-    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-    const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
-    if (!adminStore) return res.status(403).json({ error: 'Not an admin store account' });
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    if (isNaN(storeId)) {
+      return res.status(400).json({ success: false, message: 'Invalid store ID' });
+    }
 
-    const storeExists = await prisma.store.findFirst({
-      where: { id: storeId, adminstore_id: adminStore.id },
-    });
-    if (!storeExists) return res.status(404).json({ error: 'Store not found or access denied' });
+    const { json_config } = req.body as UpdateLayoutBody;
 
-    // Trouver le TempStore actif
-    const tempStore = await prisma.tempStore.findFirst({
-      where: { store_id: storeId, is_active: true },
-    });
-    if (!tempStore) return res.status(404).json({ error: 'No active template found for this store' });
+    if (!json_config || typeof json_config !== 'object' || Array.isArray(json_config)) {
+      return res.status(400).json({ success: false, message: 'json_config must be a non-null object' });
+    }
 
-    const { json_config } = req.body;
-    if (!json_config) return res.status(400).json({ error: 'json_config is required' });
-
-    const updated = await prisma.tempStore.update({
-      where: { id: tempStore.id },
-      data: { json_config },
-    });
+    const updated = await updateStoreLayout(userId, storeId, json_config);
 
     return res.status(200).json({
       success: true,
-      message: 'Layout saved successfully',
-      json_config: updated.json_config,
+      message: 'Layout updated successfully',
+      data: updated,
     });
-  } catch (error) {
-    console.error('saveLayout error:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+  } catch (error: any) {
+    console.error('updateLayout error:', error);
+    const statusCode = error.statusCode ?? 500;
+    const message = statusCode !== 500 ? error.message : 'Internal server error';
+    return res.status(statusCode).json({ success: false, message });
+  }
+};
+
+// ─── PUT /api/store/:id/template ─────────────────────────────────────────────
+export const updateTemplate = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    if (isNaN(storeId)) {
+      return res.status(400).json({ success: false, message: 'Invalid store ID' });
+    }
+
+    const { template_id } = req.body as UpdateTemplateBody;
+
+    if (!template_id || typeof template_id !== 'string' || template_id.trim().length === 0) {
+      return res.status(400).json({ success: false, message: 'template_id is required' });
+    }
+
+    const tempStore = await updateStoreTemplate(userId, storeId, template_id.trim());
+
+    return res.status(200).json({
+      success: true,
+      message: 'Template updated successfully',
+      data: tempStore,
+    });
+  } catch (error: any) {
+    console.error('updateTemplate error:', error);
+    const statusCode = error.statusCode ?? 500;
+    const message = statusCode !== 500 ? error.message : 'Internal server error';
+    return res.status(statusCode).json({ success: false, message });
+  }
+};
+
+// ─── GET /api/store/:id/subdomain ─────────────────────────────────────────────
+export const getSubdomain = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const result = await getStoreSubdomain(userId, storeId);
+    return res.status(200).json({ success: true, data: result });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
+  }
+};
+
+// ─── PUT /api/store/:id/subdomain ─────────────────────────────────────────────
+export const setSubdomain = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const { subdomain } = req.body as UpdateSubdomainBody;
+    if (!subdomain || typeof subdomain !== 'string') {
+      return res.status(400).json({ success: false, message: 'subdomain is required' });
+    }
+
+    const result = await setStoreSubdomain(userId, storeId, subdomain);
+    return res.status(200).json({
+      success: true,
+      message: 'Subdomain updated successfully',
+      data: result,
+    });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
+  }
+};
+
+// ─── GET /api/store/check-subdomain?subdomain=foo&excludeStoreId=3 ────────────
+export const checkSubdomain = async (req: AuthRequest, res: Response) => {
+  try {
+    const { subdomain, excludeStoreId } = req.query as { subdomain?: string; excludeStoreId?: string };
+    if (!subdomain) return res.status(400).json({ success: false, message: 'subdomain query param is required' });
+
+    const excludeId = excludeStoreId ? parseInt(excludeStoreId, 10) : undefined;
+    const result = await checkSubdomainAvailability(subdomain, isNaN(excludeId as number) ? undefined : excludeId);
+    return res.status(200).json({ success: true, data: result });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── GET /api/store/:id/content ───────────────────────────────────────────────
+export const getContent = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const result = await getStoreContent(userId, storeId);
+    return res.status(200).json({ success: true, data: result });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
+  }
+};
+
+// ─── PUT /api/store/:id/content ───────────────────────────────────────────────
+export const updateContent = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const { content } = req.body as UpdateContentBody;
+    if (!content || typeof content !== 'object' || Array.isArray(content)) {
+      return res.status(400).json({ success: false, message: 'content must be a non-null object' });
+    }
+
+    const result = await updateStoreContent(userId, storeId, content);
+    return res.status(200).json({
+      success: true,
+      message: 'Store content updated successfully',
+      data: result,
+    });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
+  }
+};
+
+// ─── GET /api/public/store/:subdomain — NO AUTH ───────────────────────────────
+export const getPublicStore = async (req: AuthRequest, res: Response) => {
+  try {
+    const subdomain = Array.isArray(req.params.subdomain) ? req.params.subdomain[0] : req.params.subdomain;
+    if (!subdomain) return res.status(400).json({ success: false, message: 'subdomain is required' });
+
+    const data = await getPublicStoreBySubdomain(subdomain);
+    return res.status(200).json({ success: true, data });
+  } catch (error: any) {
+    const statusCode = error.statusCode ?? 500;
+    return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
   }
 };

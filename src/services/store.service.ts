@@ -59,23 +59,53 @@ async function getActiveTempStore(userId: number, storeId: number) {
  * We store it as { designSettings: ... } so the existing read code
  * (data.design?.designSettings) keeps working without changes.
  */
-export async function updateStoreDesign(
-  userId: number,
-  storeId: number,
-  designSettings: Record<string, unknown>
-): Promise<{ id: number; color_config: unknown }> {
-  const tempStore = await getActiveTempStore(userId, storeId);
+export async function updateStoreDesign(userId: number, storeId: number, designSettings: any) {
+  console.log('[updateStoreDesign] start for storeId:', storeId);
+  console.log('[updateStoreDesign] received designSettings:', JSON.stringify(designSettings, null, 2));
 
+  // Verify admin ownership
+  const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
+  if (!adminStore) {
+    const err = new Error('Admin store not found');
+    (err as any).statusCode = 403;
+    throw err;
+  }
+
+  const store = await prisma.store.findFirst({
+    where: { id: storeId, adminstore_id: adminStore.id },
+  });
+  if (!store) {
+    const err = new Error('Store not found or access denied');
+    (err as any).statusCode = 404;
+    throw err;
+  }
+
+  // Find active tempStore
+  const tempStore = await prisma.tempStore.findFirst({
+    where: { store_id: storeId, is_active: true },
+  });
+  if (!tempStore) {
+    const err = new Error('No active template found for this store. Apply a template first.');
+    (err as any).statusCode = 404;
+    throw err;
+  }
+
+  console.log('[updateStoreDesign] existing color_config:', tempStore.color_config);
+
+  // Prepare new color_config – always store as { designSettings: {...} }
+  const newColorConfig = {
+    designSettings: designSettings,
+  };
+
+  // Update the tempStore (updated_at is handled automatically by @updatedAt)
   const updated = await prisma.tempStore.update({
     where: { id: tempStore.id },
     data: {
-      // Wrap in the envelope shape the frontend already expects when reading back
-      color_config: { designSettings } as Prisma.InputJsonValue,
-      updated_at: new Date(),
+      color_config: newColorConfig as any,
     },
-    select: { id: true, color_config: true },
   });
 
+  console.log('[updateStoreDesign] updated color_config:', updated.color_config);
   return updated;
 }
 

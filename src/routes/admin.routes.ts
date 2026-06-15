@@ -4,6 +4,8 @@ import {
   createAdmin,
   getDashboardStatsHandler,
   getAdminStoresHandler,
+  getAdminStoreByIdHandler,
+  toggleStoreStatusHandler,
 } from '../controllers/admin.controller';
 import { getAnalyticsHandler } from '../controllers/analytics.controller';
 import { auth } from '../middleware/auth.middleware';
@@ -19,6 +21,8 @@ router.use(auth);
 router.get('/dashboard/stats',     requirePermission('VIEW_ADMIN_DASHBOARD'), getDashboardStatsHandler);
 router.get('/dashboard/analytics', requirePermission('VIEW_ADMIN_DASHBOARD'), getAnalyticsHandler);
 router.get('/stores',              requirePermission('VIEW_ADMIN_DASHBOARD'), getAdminStoresHandler);
+router.get('/stores/:id',          requirePermission('VIEW_ADMIN_DASHBOARD'), getAdminStoreByIdHandler);
+router.patch('/stores/:id/status', requirePermission('VIEW_ADMIN_DASHBOARD'), toggleStoreStatusHandler);
 
 // ─── Admin management routes — SUPER_ADMIN only (MANAGE_PLATFORM_ADMINS) ─────
 router.get('/store-admins',  requirePermission('MANAGE_PLATFORM_ADMINS'), getAdmins);

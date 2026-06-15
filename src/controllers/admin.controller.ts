@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import { PrismaClient } from '@prisma/client';
-import { getDashboardStats, getAdminStores } from '../services/admin.service';
+import { getDashboardStats, getAdminStores, getAdminStoreById, toggleAdminStoreStatus } from '../services/admin.service';
 
 const prisma = new PrismaClient();
 
@@ -173,5 +173,53 @@ export const getAdminStoresHandler = async (req: Request, res: Response) => {
   } catch (error) {
     console.error('getAdminStores error:', error);
     res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── GET /api/admin/stores/:id ────────────────────────────────────────────────
+export const getAdminStoreByIdHandler = async (req: Request, res: Response) => {
+  try {
+    const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid store ID' });
+    }
+
+    const store = await getAdminStoreById(id);
+    if (!store) {
+      return res.status(404).json({ success: false, message: 'Store not found' });
+    }
+
+    return res.status(200).json({ success: true, data: store });
+  } catch (error) {
+    console.error('getAdminStoreById error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── PATCH /api/admin/stores/:id/status ──────────────────────────────────────
+export const toggleStoreStatusHandler = async (req: Request, res: Response) => {
+  try {
+    const id = parseInt(
+      Array.isArray(req.params.id) ? req.params.id[0] : req.params.id,
+      10
+    );
+    if (isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid store ID' });
+    }
+
+    const { is_active } = req.body as { is_active: boolean };
+    if (typeof is_active !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'is_active must be a boolean' });
+    }
+
+    const store = await toggleAdminStoreStatus(id, is_active);
+    if (!store) {
+      return res.status(404).json({ success: false, message: 'Store not found' });
+    }
+
+    return res.status(200).json({ success: true, data: store });
+  } catch (error) {
+    console.error('toggleStoreStatus error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };

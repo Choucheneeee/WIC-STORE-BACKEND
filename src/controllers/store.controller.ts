@@ -310,7 +310,6 @@ export const getstoretemplate = async (req: AuthRequest, res: Response) => {
       return res.status(200).json({ templateId: null });
     }
 
-    console.log('Active template found for store', storeIdNum, 'Template:', tempStore);
 
     res.status(200).json({ templateId: tempStore.template_id ,message: 'Active template found for this store' ,design: tempStore.color_config,json_config: tempStore.json_config,data_config: tempStore.data_config});
   } catch (error) {

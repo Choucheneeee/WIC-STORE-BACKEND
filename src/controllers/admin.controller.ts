@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import { PrismaClient } from '@prisma/client';
-import { getDashboardStats, getAdminStores, getAdminStoreById, toggleAdminStoreStatus, getAdminUserDetails } from '../services/admin.service';
+import { getDashboardStats, getAdminStores, getAdminStoreById, toggleAdminStoreStatus, getAdminUserDetails, createStoreForAdmin } from '../services/admin.service';
 
 const prisma = new PrismaClient();
 
@@ -131,11 +131,12 @@ export const createAdmin = async (req: Request, res: Response) => {
       const nameParts = name.trim().split(' ');
       const firstName = nameParts[0];
       const lastName = nameParts.slice(1).join(' ') || '';
+      const { phone: phoneField } = req.body;
       await prisma.adminStore.create({
         data: {
           nom: lastName,
           prenom: firstName,
-          phone: '',
+          phone: (phoneField && String(phoneField).trim()) ? String(phoneField).trim() : '',
           user_id: newUser.id,
         },
       });
@@ -291,6 +292,67 @@ export const getAdminUserDetailsHandler = async (req: Request, res: Response) =>
     return res.status(200).json({ success: true, data: detail });
   } catch (error) {
     console.error('getAdminUserDetails error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── POST /api/admin/stores ───────────────────────────────────────────────────
+export const createAdminStoreHandler = async (req: Request, res: Response) => {
+  try {
+    const { name, address, phone, ville, description, categorie_id, owner_user_id } = req.body as {
+      name?: string;
+      address?: string;
+      phone?: string;
+      ville?: string;
+      description?: string;
+      categorie_id?: number | string;
+      owner_user_id?: number | string;
+    };
+
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ success: false, message: 'Store name is required' });
+    }
+    if (!address || !String(address).trim()) {
+      return res.status(400).json({ success: false, message: 'Address is required' });
+    }
+    const catId = parseInt(String(categorie_id), 10);
+    if (isNaN(catId)) {
+      return res.status(400).json({ success: false, message: 'categorie_id must be a valid number' });
+    }
+    const ownerId = parseInt(String(owner_user_id), 10);
+    if (isNaN(ownerId)) {
+      return res.status(400).json({ success: false, message: 'owner_user_id must be a valid number' });
+    }
+
+    const store = await createStoreForAdmin({
+      name: String(name).trim(),
+      address: String(address).trim(),
+      phone: phone ? String(phone).trim() : null,
+      ville: ville ? String(ville).trim() : null,
+      description: description ? String(description).trim() : null,
+      categorie_id: catId,
+      owner_user_id: ownerId,
+    });
+
+    return res.status(201).json({ success: true, data: store });
+  } catch (error: any) {
+    console.error('createAdminStore error:', error);
+    const statusCode = error.statusCode ?? 500;
+    const message = statusCode !== 500 ? error.message : 'Internal server error';
+    return res.status(statusCode).json({ success: false, message });
+  }
+};
+
+// ─── GET /api/admin/categories — for store creation form ─────────────────────
+export const getCategoriesHandler = async (_req: Request, res: Response) => {
+  try {
+    const categories = await prisma.categorie.findMany({
+      select: { id: true, nom: true },
+      orderBy: { nom: 'asc' },
+    });
+    return res.status(200).json({ success: true, data: categories });
+  } catch (error) {
+    console.error('getCategories error:', error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };

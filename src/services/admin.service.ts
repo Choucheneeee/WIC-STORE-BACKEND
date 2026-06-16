@@ -231,3 +231,75 @@ export async function getAdminUserDetails(userId: number) {
     },
   };
 }
+
+// ─── POST /api/admin/stores ───────────────────────────────────────────────────
+export async function createStoreForAdmin(data: {
+  name: string;
+  address: string;
+  phone?: string | null;
+  ville?: string | null;
+  description?: string | null;
+  categorie_id: number;
+  owner_user_id: number;   // the User.id of the store admin
+}) {
+  // Verify the owner exists and is a store admin
+  const owner = await prisma.adminStore.findFirst({
+    where: { user_id: data.owner_user_id },
+    select: { id: true },
+  });
+  if (!owner) {
+    const err: any = new Error('Owner not found or is not a store admin');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  // Verify the category exists
+  const cat = await prisma.categorie.findUnique({
+    where: { id: data.categorie_id },
+    select: { id: true },
+  });
+  if (!cat) {
+    const err: any = new Error('Category not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const store = await prisma.store.create({
+    data: {
+      name: data.name,
+      address: data.address,
+      phone: data.phone ?? null,
+      ville: data.ville ?? null,
+      description: data.description ?? null,
+      adminstore_id: owner.id,
+      categorie_id: data.categorie_id,
+      is_active: false,  // new stores start inactive until owner activates
+    },
+    select: {
+      id: true,
+      name: true,
+      address: true,
+      ville: true,
+      phone: true,
+      is_active: true,
+      created_at: true,
+      adminstore: {
+        include: { user: { select: { email: true } } },
+      },
+      categorie: { select: { nom: true } },
+      _count: { select: { products: true } },
+    },
+  });
+
+  return {
+    id: store.id,
+    name: store.name,
+    owner: `${store.adminstore.prenom} ${store.adminstore.nom}`.trim() || '—',
+    email: store.adminstore.user.email,
+    phone: store.phone,
+    ville: store.ville,
+    is_active: store.is_active,
+    product_count: store._count.products,
+    created_at: store.created_at.toISOString(),
+  };
+}

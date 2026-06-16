@@ -8,6 +8,8 @@ import {
   toggleStoreStatusHandler,
   toggleAdminStatusHandler,
   getAdminUserDetailsHandler,
+  createAdminStoreHandler,
+  getCategoriesHandler,
 } from '../controllers/admin.controller';
 import { getAnalyticsHandler } from '../controllers/analytics.controller';
 import { auth } from '../middleware/auth.middleware';
@@ -22,7 +24,9 @@ router.use(auth);
 // ─── Dashboard routes — SUPER_ADMIN only (VIEW_ADMIN_DASHBOARD) ──────────────
 router.get('/dashboard/stats',     requirePermission('VIEW_ADMIN_DASHBOARD'), getDashboardStatsHandler);
 router.get('/dashboard/analytics', requirePermission('VIEW_ADMIN_DASHBOARD'), getAnalyticsHandler);
+router.get('/categories',          requirePermission('VIEW_ADMIN_DASHBOARD'), getCategoriesHandler);
 router.get('/stores',              requirePermission('VIEW_ADMIN_DASHBOARD'), getAdminStoresHandler);
+router.post('/stores',             requirePermission('VIEW_ADMIN_DASHBOARD'), createAdminStoreHandler);
 router.get('/stores/:id',          requirePermission('VIEW_ADMIN_DASHBOARD'), getAdminStoreByIdHandler);
 router.patch('/stores/:id/status', requirePermission('VIEW_ADMIN_DASHBOARD'), toggleStoreStatusHandler);
 

@@ -502,7 +502,7 @@ export const updateTempStoreImages = async (req: AuthRequest, res: Response) => 
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
     if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
 
-    const { imageUpdates } = req.body; // { "hero.image": "new-url", "editorial.image": "new-url2", ... }
+    const { imageUpdates } = req.body; // { "hero.image": "new-url", ... }
 
     // Verify ownership
     const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
@@ -510,16 +510,13 @@ export const updateTempStoreImages = async (req: AuthRequest, res: Response) => 
     const store = await prisma.store.findFirst({ where: { id: storeId, adminstore_id: adminStore.id } });
     if (!store) return res.status(404).json({ success: false, message: 'Store not found' });
 
-    // Get the active TempStore
     const tempStore = await prisma.tempStore.findFirst({
       where: { store_id: storeId, is_active: true },
     });
     if (!tempStore) return res.status(404).json({ success: false, message: 'No active template found' });
 
-    // Clone the current data_config
     const newDataConfig = JSON.parse(JSON.stringify(tempStore.data_config || {}));
 
-    // Apply each image update: path like "hero.image" -> newDataConfig.hero.image = newUrl
     for (const [path, newUrl] of Object.entries(imageUpdates)) {
       const parts = path.split('.');
       let target = newDataConfig;
@@ -528,22 +525,47 @@ export const updateTempStoreImages = async (req: AuthRequest, res: Response) => 
         target = target[parts[i]];
       }
       const lastKey = parts[parts.length - 1];
-      if (lastKey === 'image' && newUrl && typeof newUrl === 'string') {
-        target[lastKey] = newUrl;
+      // Handle array indices like "hero_slides[0].image"
+      if (lastKey.includes('[')) {
+        // e.g. "hero_slides[0].image" → access array[0].image
+        // We'll use a simpler approach: parse path manually
+        // For simplicity, we'll just set it via dot notation with bracket handling.
+        // But since we're using dot notation, we'll handle arrays separately.
+        // Let's use a more robust setter.
+        // We'll use the set function recursively.
+        const setValue = (obj: any, pathParts: string[], val: any) => {
+          const current = pathParts.shift()!;
+          if (pathParts.length === 0) {
+            obj[current] = val;
+            return;
+          }
+          // If current contains array index, e.g. "hero_slides[0]"
+          const match = current.match(/^(.+)\[(\d+)\]$/);
+          if (match) {
+            const arrName = match[1];
+            const idx = parseInt(match[2], 10);
+            if (!obj[arrName]) obj[arrName] = [];
+            if (!obj[arrName][idx]) obj[arrName][idx] = {};
+            setValue(obj[arrName][idx], pathParts, val);
+          } else {
+            if (!obj[current]) obj[current] = {};
+            setValue(obj[current], pathParts, val);
+          }
+        };
+        setValue(newDataConfig, path.split('.'), newUrl);
+      } else {
+        if (target[lastKey] !== undefined) {
+          target[lastKey] = newUrl;
+        }
       }
     }
 
-    // Update the tempStore
-    const updated = await prisma.tempStore.update({
+    await prisma.tempStore.update({
       where: { id: tempStore.id },
       data: { data_config: newDataConfig },
     });
 
-    return res.status(200).json({
-      success: true,
-      message: 'Images updated successfully',
-      data: updated.data_config,
-    });
+    return res.status(200).json({ success: true, message: 'Images updated' });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
@@ -559,7 +581,7 @@ export const updateStoreSettings = async (req: AuthRequest, res: Response) => {
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
     if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
 
-    const { name, address, phone, ville, description, slogan, hero_image, cover_image, opening_hours, social_links, latitude, longitude } = req.body;
+    const { name, address, phone, ville, description, slogan, hero_image, cover_image, logo, opening_hours, social_links, latitude, longitude } = req.body;
 
     // 1. Verify ownership
     const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
@@ -567,7 +589,7 @@ export const updateStoreSettings = async (req: AuthRequest, res: Response) => {
     const store = await prisma.store.findFirst({ where: { id: storeId, adminstore_id: adminStore.id } });
     if (!store) return res.status(404).json({ success: false, message: 'Store not found' });
 
-    // 2. Update Store table (including content JSON)
+    // 2. Update Store table (only direct fields)
     const updateData: any = {};
     if (name !== undefined) updateData.name = name;
     if (address !== undefined) updateData.address = address;
@@ -577,12 +599,14 @@ export const updateStoreSettings = async (req: AuthRequest, res: Response) => {
     if (latitude !== undefined) updateData.latitude = parseFloat(latitude);
     if (longitude !== undefined) updateData.longitude = parseFloat(longitude);
 
+    // Build content JSON
     const existingContent = (store.content as any) || {};
     const newContent = {
       ...existingContent,
       ...(slogan !== undefined && { slogan }),
       ...(hero_image !== undefined && { hero_image }),
       ...(cover_image !== undefined && { cover_image }),
+      ...(logo !== undefined && { logo }),
       ...(opening_hours !== undefined && { opening_hours }),
       ...(social_links !== undefined && { social_links }),
     };
@@ -590,34 +614,26 @@ export const updateStoreSettings = async (req: AuthRequest, res: Response) => {
 
     await prisma.store.update({ where: { id: storeId }, data: updateData });
 
-    // 3. Update the active TempStore’s data_config with the new images
+    // 3. Update tempstore data_config (if any of these fields are provided)
     const tempStore = await prisma.tempStore.findFirst({
       where: { store_id: storeId, is_active: true },
     });
-    if (tempStore && (hero_image !== undefined || cover_image !== undefined)) {
+    if (tempStore && (hero_image !== undefined || cover_image !== undefined || logo !== undefined || opening_hours !== undefined)) {
       let dataConfig = (tempStore.data_config as any) || {};
-      
-      // Apply hero image
+
       if (hero_image !== undefined) {
-        dataConfig = {
-          ...dataConfig,
-          hero: {
-            ...(dataConfig.hero || {}),
-            image: hero_image,
-          },
-        };
+        dataConfig.hero = { ...(dataConfig.hero || {}), image: hero_image };
       }
-      // Apply cover image (template uses editorial.image)
       if (cover_image !== undefined) {
-        dataConfig = {
-          ...dataConfig,
-          editorial: {
-            ...(dataConfig.editorial || {}),
-            image: cover_image,
-          },
-        };
+        dataConfig.editorial = { ...(dataConfig.editorial || {}), image: cover_image };
       }
-      
+      if (logo !== undefined) {
+        dataConfig.store = { ...(dataConfig.store || {}), logo_url: logo };
+      }
+      if (opening_hours !== undefined) {
+        dataConfig.opening_hours = opening_hours;
+      }
+
       await prisma.tempStore.update({
         where: { id: tempStore.id },
         data: { data_config: dataConfig },

@@ -56,3 +56,34 @@ export interface AdminStoreDetail {
     image: string | null;
   }[];
 }
+
+// ─── Owner detail page: GET /api/admin/users/:id/details ─────────────────────
+export interface AdminUserDetail {
+  owner: {
+    id: number;
+    name: string | null;
+    email: string;
+    phone: string;
+    is_active: boolean;
+    created_at: string;
+    storeCount: number;
+  };
+  stores: {
+    id: number;
+    name: string;
+    address: string | null;
+    ville: string | null;
+    phone: string | null;
+    is_active: boolean;
+    created_at: string;
+    categorie: string | null;
+    employeesCount: number;
+    productsCount: number;
+  }[];
+  stats: {
+    totalStores: number;
+    activeStores: number;
+    totalEmployees: number;
+    totalProducts: number;
+  };
+}

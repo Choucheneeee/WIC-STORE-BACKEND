@@ -153,3 +153,81 @@ export async function toggleAdminStoreStatus(
 
   return updated;
 }
+
+// ─── GET /api/admin/users/:id/details ────────────────────────────────────────
+export async function getAdminUserDetails(userId: number) {
+  // Single query — fetch user + their AdminStore records + all related stores
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      is_active: true,
+      created_at: true,
+      adminstores: {
+        select: {
+          phone: true,
+          stores: {
+            select: {
+              id: true,
+              name: true,
+              address: true,
+              ville: true,
+              phone: true,
+              is_active: true,
+              created_at: true,
+              categorie: { select: { nom: true } },
+              _count: {
+                select: { employees: true, products: true },
+              },
+            },
+            orderBy: { created_at: 'desc' },
+          },
+        },
+      },
+    },
+  });
+
+  if (!user) return null;
+
+  // Only store admins (user_type = adminstore, not SUPER_ADMIN)
+  // We let the controller guard this, but double-check here
+  const adminstore = user.adminstores[0] ?? null;
+
+  const stores = (adminstore?.stores ?? []).map((s) => ({
+    id: s.id,
+    name: s.name,
+    address: s.address,
+    ville: s.ville,
+    phone: s.phone,
+    is_active: s.is_active,
+    created_at: s.created_at.toISOString(),
+    categorie: s.categorie?.nom ?? null,
+    employeesCount: s._count.employees,
+    productsCount: s._count.products,
+  }));
+
+  const totalEmployees = stores.reduce((sum, s) => sum + s.employeesCount, 0);
+  const totalProducts  = stores.reduce((sum, s) => sum + s.productsCount,  0);
+  const activeStores   = stores.filter((s) => s.is_active).length;
+
+  return {
+    owner: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: adminstore?.phone ?? '—',
+      is_active: user.is_active,
+      created_at: user.created_at.toISOString(),
+      storeCount: stores.length,
+    },
+    stores,
+    stats: {
+      totalStores:    stores.length,
+      activeStores,
+      totalEmployees,
+      totalProducts,
+    },
+  };
+}

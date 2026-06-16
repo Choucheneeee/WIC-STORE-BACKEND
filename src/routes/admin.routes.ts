@@ -6,6 +6,8 @@ import {
   getAdminStoresHandler,
   getAdminStoreByIdHandler,
   toggleStoreStatusHandler,
+  toggleAdminStatusHandler,
+  getAdminUserDetailsHandler,
 } from '../controllers/admin.controller';
 import { getAnalyticsHandler } from '../controllers/analytics.controller';
 import { auth } from '../middleware/auth.middleware';
@@ -25,7 +27,9 @@ router.get('/stores/:id',          requirePermission('VIEW_ADMIN_DASHBOARD'), ge
 router.patch('/stores/:id/status', requirePermission('VIEW_ADMIN_DASHBOARD'), toggleStoreStatusHandler);
 
 // ─── Admin management routes — SUPER_ADMIN only (MANAGE_PLATFORM_ADMINS) ─────
-router.get('/store-admins',  requirePermission('MANAGE_PLATFORM_ADMINS'), getAdmins);
-router.post('/store-admins', requirePermission('MANAGE_PLATFORM_ADMINS'), upload.single('image'), createAdmin);
+router.get('/store-admins',          requirePermission('MANAGE_PLATFORM_ADMINS'), getAdmins);
+router.post('/store-admins',         requirePermission('MANAGE_PLATFORM_ADMINS'), upload.single('image'), createAdmin);
+router.patch('/users/:id/status',    requirePermission('MANAGE_PLATFORM_ADMINS'), toggleAdminStatusHandler);
+router.get('/users/:id/details',     requirePermission('MANAGE_PLATFORM_ADMINS'), getAdminUserDetailsHandler);
 
 export default router;

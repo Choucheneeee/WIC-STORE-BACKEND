@@ -42,6 +42,7 @@ model Store {
   longitude     Float?
   employees     Employee[]
   promotions    Promotion[]
+  storeCategories StoreCategory[]
   products      Product[]
   tempstores    TempStore[]
   adminstore    AdminStore  @relation(fields: [adminstore_id], references: [id])
@@ -227,4 +228,19 @@ model CategoryPromotion {
 
   @@id([category_id, promotion_id])
   @@map("category_promotion")
+}
+
+
+model StoreCategory {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(100)
+  description String?  @db.Text
+  store_id    Int
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id])
+  @@map("store_category")
 }

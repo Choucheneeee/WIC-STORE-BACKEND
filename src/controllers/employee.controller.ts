@@ -166,3 +166,71 @@ export const getEmployeeProductById = async (req: AuthRequest, res: Response) =>
     return res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
+
+// ─── POST /api/employee/products ─────────────────────────────────────────────
+// Creates a product for the authenticated employee's own store.
+// storeId is resolved server-side — the client never sends it.
+export const createEmployeeProduct = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    // Resolve employee's store
+    const employee = await getEmployeeRecord(userId);
+    if (!employee) {
+      return res.status(404).json({ success: false, message: 'Employee record not found' });
+    }
+
+    const storeId = employee.store_id;
+    const { name, price, stock, description } = req.body;
+    const imageFile = (req as any).file as Express.Multer.File | undefined;
+
+    // Validation
+    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+      return res.status(400).json({ success: false, message: 'Product name is required' });
+    }
+    const parsedPrice = parseFloat(price as string);
+    if (isNaN(parsedPrice) || parsedPrice < 0) {
+      return res.status(400).json({ success: false, message: 'Price must be a positive number' });
+    }
+    const parsedStock = parseInt(stock as string, 10);
+    if (isNaN(parsedStock) || parsedStock < 0) {
+      return res.status(400).json({ success: false, message: 'Stock must be a non-negative integer' });
+    }
+
+    // Handle optional image
+    let imagePath: string | null = null;
+    if (imageFile) {
+      imagePath = `/uploads/products/${imageFile.filename}`;
+    }
+
+    const product = await prisma.product.create({
+      data: {
+        name: name.trim(),
+        price: parsedPrice,
+        stock: parsedStock,
+        description: description ? String(description).trim() : null,
+        image: imagePath,
+        store_id: storeId,
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Product created successfully',
+      product: {
+        id: product.id,
+        name: product.name,
+        price: product.price.toString(),
+        stock: product.stock,
+        image: product.image,
+        description: product.description,
+        store_id: product.store_id,
+        created_at: product.created_at,
+      },
+    });
+  } catch (error) {
+    console.error('createEmployeeProduct error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};

@@ -4,16 +4,21 @@ services:
     container_name: mysql_db
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: H@iGhT_Str0ng_Pass!92
+      MYSQL_ROOT_PASSWORD: H@iGhT_Str0ng_Pass!92   # 🔐 move to .env for production
       MYSQL_DATABASE: wic-store
     ports:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:                                    # ✅ wait until DB is ready
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - wic-store-network
-  
+
   phpmyadmin:
     image: phpmyadmin/phpmyadmin
     container_name: phpmyadmin
@@ -21,7 +26,7 @@ services:
     ports:
       - "8081:80"
     environment:
-      PMA_HOST: mysql          # service name, not container name
+      PMA_HOST: mysql
       MYSQL_ROOT_PASSWORD: H@iGhT_Str0ng_Pass!92
     depends_on:
       - mysql
@@ -32,6 +37,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      network: host            # ✅ build uses host network → fixes npm install timeouts
     container_name: node_app
     working_dir: /app
     ports:
@@ -46,7 +52,8 @@ services:
       NODE_ENV: development
       JWT_SECRET: AZERTYY&&É&8348182189DNxxxxDDD%%%asxcfjyeesdrrAAA
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy   # ✅ waits until MySQL is actually ready
     networks:
       - wic-store-network
 

@@ -42,6 +42,7 @@ model Store {
   longitude     Float?
   employees     Employee[]
   promotions    Promotion[]
+  storeCategories StoreCategory[]
   products      Product[]
   tempstores    TempStore[]
   adminstore    AdminStore  @relation(fields: [adminstore_id], references: [id])
@@ -94,20 +95,22 @@ model Categorie {
   @@map("categorie")
 }
 
+
 model Product {
   id          Int     @id @default(autoincrement())
   name        String  @db.VarChar(255)
   description String? @db.Text
   price       Decimal @db.Decimal(10, 2)
   stock       Int     @default(0)
+  image       String? @db.VarChar(500)
+  store_id    Int
+  category_id Int?    // ← add this
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+  promotions  ProductPromotion[]
 
-  image      String?            @db.VarChar(500)
-  store_id   Int
-  created_at DateTime           @default(now())
-  updated_at DateTime           @updatedAt
-  promotions ProductPromotion[]
-
-  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  store     Store        @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  category  StoreCategory? @relation(fields: [category_id], references: [id], onDelete: SetNull)
 
   @@index([store_id])
   @@map("product")
@@ -227,4 +230,20 @@ model CategoryPromotion {
 
   @@id([category_id, promotion_id])
   @@map("category_promotion")
+}
+
+
+model StoreCategory {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(100)
+  description String?  @db.Text
+  store_id    Int
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  products Product[] // ← add this
+
+  @@index([store_id])
+  @@map("store_category")
 }

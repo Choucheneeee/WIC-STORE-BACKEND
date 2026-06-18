@@ -382,6 +382,74 @@ export async function getPublicStoreBySubdomain(subdomain: string) {
 
   const activeTheme = store.tempstores[0] ?? null;
 
+  // ── Fetch products and categories ──────────────────────────────────────────
+  const products = await prisma.product.findMany({
+    where: { store_id: store.id },
+    include: { category: true },
+    orderBy: { created_at: 'desc' },
+  });
+
+  const formattedProducts = products.map(p => ({
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    price: Number(p.price),
+    stock: p.stock,
+    image: p.image,
+    category: p.category ? { id: p.category.id, name: p.category.name } : null,
+  }));
+
+  // ── Fetch store categories with their products ─────────────────────────────
+  const storeCategories = await prisma.storeCategory.findMany({
+    where: { store_id: store.id },
+    include: { products: true },
+  });
+
+  // ── Build menu_categories ──────────────────────────────────────────────────
+  const menuCategories: any[] = [];
+
+  storeCategories.forEach(cat => {
+    const items = cat.products.map(p => ({
+      name: p.name,
+      description: p.description || '',
+      price: `${Number(p.price)} TND`,   // you could make this dynamic per store
+    }));
+    if (items.length > 0) {
+      menuCategories.push({
+        name: cat.name,
+        leftImage: null,   // could be extended with a category image field
+        rightImage: null,
+        items,
+      });
+    }
+  });
+
+  // Add uncategorized products (if any)
+  const uncategorized = products.filter(p => !p.category_id);
+  if (uncategorized.length > 0) {
+    menuCategories.push({
+      name: 'Menu',
+      leftImage: null,
+      rightImage: null,
+      items: uncategorized.map(p => ({
+        name: p.name,
+        description: p.description || '',
+        price: `${Number(p.price)} TND`,
+      })),
+    });
+  }
+
+  // ── Inject products and menu_categories into data_config ──────────────────
+  const dataConfig = (activeTheme?.data_config as any) || {};
+  dataConfig.products = {
+    ...(dataConfig.products || {}),
+    items: formattedProducts,
+  };
+  dataConfig.featured_products = formattedProducts;
+  dataConfig.coffees = formattedProducts;
+  dataConfig.menu_categories = menuCategories;   // <-- now injected
+
+  // ── Build response ──────────────────────────────────────────────────────────
   return {
     id: store.id,
     name: store.name,
@@ -399,7 +467,7 @@ export async function getPublicStoreBySubdomain(subdomain: string) {
           id: activeTheme.id,
           logo: activeTheme.logo,
           json_config: activeTheme.json_config,
-          data_config: activeTheme.data_config,
+          data_config: dataConfig,
           color_config: activeTheme.color_config,
           template: activeTheme.template,
         }

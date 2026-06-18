@@ -76,6 +76,8 @@ export const selectstoretemplate = async (req: AuthRequest, res: Response) => {
   }
 };
 
+
+
 export const createStore = async (req: AuthRequest, res: Response) => {
   try {
     const { name, address, ville, description, latitude, longitude, phone, categorie_id } = req.body;
@@ -231,13 +233,14 @@ export const storebyid = async (req: AuthRequest, res: Response) => {
   // Fetch active tempStore to get design config
   const tempStore = await prisma.tempStore.findFirst({
     where: { store_id: store.id, is_active: true },
-    select: { color_config: true, template_id: true }
+    select: { color_config: true, template_id: true, data_config: true }
   });
 
   // Return store data with added fields
   const storeWithDesign = {
     ...store,
     color_config: tempStore?.color_config || null,
+    data_config: tempStore?.data_config || null,
     template_id: tempStore?.template_id || null
   };
 
@@ -295,24 +298,96 @@ export const getstoretemplate = async (req: AuthRequest, res: Response) => {
   try {
     const storeId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!storeId) return res.status(400).json({ error: 'Missing store ID' });
-    
-    // Convert to number if your store.id is Int
     const storeIdNum = parseInt(storeId, 10);
     if (isNaN(storeIdNum)) return res.status(400).json({ error: 'Invalid store ID' });
 
     const tempStore = await prisma.tempStore.findFirst({
       where: { store_id: storeIdNum, is_active: true },
-      select: { template_id: true, color_config: true,json_config: true,data_config: true },   // only get the template_id and color_config
+      select: {
+        template_id: true,
+        color_config: true,
+        json_config: true,
+        data_config: true,
+      },
     });
 
     if (!tempStore) {
-      // No active template – return null (not an error)
       return res.status(200).json({ templateId: null });
     }
 
-    console.log('Active template found for store', storeIdNum, 'Template:', tempStore);
+    // Fetch store's products (with category)
+    const products = await prisma.product.findMany({
+      where: { store_id: storeIdNum },
+      include: { category: true },
+      orderBy: { created_at: 'desc' },
+    });
 
-    res.status(200).json({ templateId: tempStore.template_id ,message: 'Active template found for this store' ,design: tempStore.color_config,json_config: tempStore.json_config,data_config: tempStore.data_config});
+    const formattedProducts = products.map(p => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      price: Number(p.price),
+      stock: p.stock,
+      image: p.image,
+      category: p.category ? { id: p.category.id, name: p.category.name } : null,
+    }));
+
+    // 1. Fetch store categories with their products
+    const storeCategories = await prisma.storeCategory.findMany({
+      where: { store_id: storeIdNum },
+      include: { products: true },
+    });
+
+    // 2. Build menu_categories array
+    const menuCategories: any[] = [];
+
+    storeCategories.forEach(cat => {
+      const items = cat.products.map(p => ({
+        name: p.name,
+        description: p.description || '',
+        price: `${Number(p.price)} TND`,   // format as needed
+      }));
+      if (items.length > 0) {
+        menuCategories.push({
+          name: cat.name,
+          leftImage: null,   // you could add an 'image' field to StoreCategory later
+          rightImage: null,
+          items,
+        });
+      }
+    });
+
+    // 3. Add uncategorized products (if any)
+    const uncategorized = products.filter(p => !p.category_id);
+    if (uncategorized.length > 0) {
+      menuCategories.push({
+        name: 'Menu',
+        leftImage: null,
+        rightImage: null,
+        items: uncategorized.map(p => ({
+          name: p.name,
+          description: p.description || '',
+          price: `${Number(p.price)} TND`,
+        })),
+      });
+    }
+
+    // 4. Cast data_config to object and inject all product‑related data
+    const dataConfig = (tempStore.data_config as any) || {};
+    dataConfig.products = {
+      ...(dataConfig.products || {}),
+      items: formattedProducts,
+    };
+    dataConfig.featured_products = formattedProducts;
+    dataConfig.coffees = formattedProducts;
+    dataConfig.menu_categories = menuCategories;   // <-- new injection
+
+    return res.status(200).json({
+      templateId: tempStore.template_id,
+      design: tempStore.color_config,
+      json_config: tempStore.json_config,
+      data_config: dataConfig,
+    });
   } catch (error) {
     console.error('Error retrieving template:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -491,14 +566,17 @@ export const getContent = async (req: AuthRequest, res: Response) => {
     return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
   }
 };
-export const updateStoreSettings = async (req: AuthRequest, res: Response) => {
+
+
+// Update specific image paths inside data_config of the active TempStore
+export const updateTempStoreImages = async (req: AuthRequest, res: Response) => {
   try {
     const storeId = parseInt(req.params.id as string, 10);
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
     if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
 
-    const { name, address, phone, ville, description, slogan, hero_image, cover_image, opening_hours, social_links, latitude, longitude } = req.body;
+    const { imageUpdates } = req.body; // { "hero.image": "new-url", ... }
 
     // Verify ownership
     const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
@@ -506,7 +584,164 @@ export const updateStoreSettings = async (req: AuthRequest, res: Response) => {
     const store = await prisma.store.findFirst({ where: { id: storeId, adminstore_id: adminStore.id } });
     if (!store) return res.status(404).json({ success: false, message: 'Store not found' });
 
-    // Prepare update data
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeId, is_active: true },
+    });
+    if (!tempStore) return res.status(404).json({ success: false, message: 'No active template found' });
+
+    const newDataConfig = JSON.parse(JSON.stringify(tempStore.data_config || {}));
+
+    for (const [path, newUrl] of Object.entries(imageUpdates)) {
+      const parts = path.split('.');
+      let target = newDataConfig;
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (!target[parts[i]]) target[parts[i]] = {};
+        target = target[parts[i]];
+      }
+      const lastKey = parts[parts.length - 1];
+      // Handle array indices like "hero_slides[0].image"
+      if (lastKey.includes('[')) {
+        // e.g. "hero_slides[0].image" → access array[0].image
+        // We'll use a simpler approach: parse path manually
+        // For simplicity, we'll just set it via dot notation with bracket handling.
+        // But since we're using dot notation, we'll handle arrays separately.
+        // Let's use a more robust setter.
+        // We'll use the set function recursively.
+        const setValue = (obj: any, pathParts: string[], val: any) => {
+          const current = pathParts.shift()!;
+          if (pathParts.length === 0) {
+            obj[current] = val;
+            return;
+          }
+          // If current contains array index, e.g. "hero_slides[0]"
+          const match = current.match(/^(.+)\[(\d+)\]$/);
+          if (match) {
+            const arrName = match[1];
+            const idx = parseInt(match[2], 10);
+            if (!obj[arrName]) obj[arrName] = [];
+            if (!obj[arrName][idx]) obj[arrName][idx] = {};
+            setValue(obj[arrName][idx], pathParts, val);
+          } else {
+            if (!obj[current]) obj[current] = {};
+            setValue(obj[current], pathParts, val);
+          }
+        };
+        setValue(newDataConfig, path.split('.'), newUrl);
+      } else {
+        if (target[lastKey] !== undefined) {
+          target[lastKey] = newUrl;
+        }
+      }
+    }
+
+
+    await prisma.tempStore.update({
+      where: { id: tempStore.id },
+      data: { data_config: newDataConfig },
+    });
+
+    return res.status(200).json({ success: true, message: 'Images updated' });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+
+
+
+export const updateDataConfig = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const { updates } = req.body; // { "hero.title": "new title", "footer.description": "new desc" }
+
+    const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
+    if (!adminStore) return res.status(403).json({ success: false, message: 'Access denied' });
+    const store = await prisma.store.findFirst({ where: { id: storeId, adminstore_id: adminStore.id } });
+    if (!store) return res.status(404).json({ success: false, message: 'Store not found' });
+
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeId, is_active: true },
+    });
+    if (!tempStore) return res.status(404).json({ success: false, message: 'No active template found' });
+
+    let dataConfig = tempStore.data_config as any || {};
+
+    // Apply each update using dot notation (including nested and arrays)
+    for (const [path, value] of Object.entries(updates)) {
+      const parts = path.split('.');
+      let target = dataConfig;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const key = parts[i];
+        // If the key contains an array index like "items[0]", we need to handle it
+        if (key.includes('[')) {
+          const match = key.match(/^(.+)\[(\d+)\]$/);
+          if (match) {
+            const arrName = match[1];
+            const idx = parseInt(match[2], 10);
+            if (!target[arrName]) target[arrName] = [];
+            if (!target[arrName][idx]) target[arrName][idx] = {};
+            target = target[arrName][idx];
+          } else {
+            if (!target[key] || typeof target[key] !== 'object') target[key] = {};
+            target = target[key];
+          }
+        } else {
+          if (!target[key] || typeof target[key] !== 'object') target[key] = {};
+          target = target[key];
+        }
+      }
+      const lastKey = parts[parts.length - 1];
+      // Handle array index in last key (should not happen, but just in case)
+      if (lastKey.includes('[')) {
+        const match = lastKey.match(/^(.+)\[(\d+)\]$/);
+        if (match) {
+          const arrName = match[1];
+          const idx = parseInt(match[2], 10);
+          if (!target[arrName]) target[arrName] = [];
+          target[arrName][idx] = value;
+        } else {
+          target[lastKey] = value;
+        }
+      } else {
+        target[lastKey] = value;
+      }
+    }
+
+    await prisma.tempStore.update({
+      where: { id: tempStore.id },
+      data: { data_config: dataConfig },
+    });
+
+    return res.status(200).json({ success: true, message: 'Content updated' });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+
+// In store.controller.ts
+export const updateStoreSettings = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.id as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (isNaN(storeId)) return res.status(400).json({ success: false, message: 'Invalid store ID' });
+
+    const { name, address, phone, ville, description, slogan, hero_image, cover_image, logo, opening_hours, social_links, latitude, longitude } = req.body;
+
+    // 1. Verify ownership
+    const adminStore = await prisma.adminStore.findFirst({ where: { user_id: userId } });
+    if (!adminStore) return res.status(403).json({ success: false, message: 'Access denied' });
+    const store = await prisma.store.findFirst({ where: { id: storeId, adminstore_id: adminStore.id } });
+    if (!store) return res.status(404).json({ success: false, message: 'Store not found' });
+
+    // 2. Update Store table (only direct fields)
     const updateData: any = {};
     if (name !== undefined) updateData.name = name;
     if (address !== undefined) updateData.address = address;
@@ -516,30 +751,66 @@ export const updateStoreSettings = async (req: AuthRequest, res: Response) => {
     if (latitude !== undefined) updateData.latitude = parseFloat(latitude);
     if (longitude !== undefined) updateData.longitude = parseFloat(longitude);
 
-    // Update content JSON (merge with existing)
+    // Build content JSON
     const existingContent = (store.content as any) || {};
     const newContent = {
       ...existingContent,
       ...(slogan !== undefined && { slogan }),
       ...(hero_image !== undefined && { hero_image }),
       ...(cover_image !== undefined && { cover_image }),
+      ...(logo !== undefined && { logo }),
       ...(opening_hours !== undefined && { opening_hours }),
       ...(social_links !== undefined && { social_links }),
     };
     updateData.content = newContent;
 
-    const updatedStore = await prisma.store.update({
-      where: { id: storeId },
-      data: updateData,
-    });
+    await prisma.store.update({ where: { id: storeId }, data: updateData });
 
-    return res.status(200).json({ success: true, message: 'Settings updated', data: updatedStore });
+    // 3. Update tempstore data_config (if any of these fields are provided)
+    const tempStore = await prisma.tempStore.findFirst({
+      where: { store_id: storeId, is_active: true },
+    });
+    if (tempStore && (hero_image !== undefined || cover_image !== undefined || logo !== undefined || opening_hours !== undefined || social_links !== undefined)) {
+      let dataConfig = (tempStore.data_config as any) || {};
+
+      if (hero_image !== undefined) {
+        dataConfig.hero = { ...(dataConfig.hero || {}), image: hero_image };
+      }
+      if (cover_image !== undefined) {
+        dataConfig.editorial = { ...(dataConfig.editorial || {}), image: cover_image };
+      }
+      if (logo !== undefined) {
+        dataConfig.store = { ...(dataConfig.store || {}), logo_url: logo };
+      }
+      if (opening_hours !== undefined) {
+        dataConfig.opening_hours = opening_hours;
+      }
+      // Inside the tempstore update block
+      if (social_links !== undefined) {
+        dataConfig.social_links = social_links;
+      }
+
+      console.log('[updateStoreSettings] social_links received:', social_links);
+      console.log('[updateStoreSettings] updating data_config with social_links');
+
+
+
+      await prisma.tempStore.update({
+        where: { id: tempStore.id },
+        data: { data_config: dataConfig },
+      });
+    }
+
+    return res.status(200).json({ success: true, message: 'Settings updated' });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
+
+
 console.log('✅ updateStoreSettings exported', typeof updateStoreSettings);
+
 
 // ─── PUT /api/store/:id/content ───────────────────────────────────────────────
 export const updateContent = async (req: AuthRequest, res: Response) => {
@@ -563,6 +834,117 @@ export const updateContent = async (req: AuthRequest, res: Response) => {
   } catch (error: any) {
     const statusCode = error.statusCode ?? 500;
     return res.status(statusCode).json({ success: false, message: statusCode !== 500 ? error.message : 'Internal server error' });
+  }
+};
+
+// ─── Store categories (CRUD using StoreCategory table) ─────────────────────
+
+// ─── Store categories (CRUD using StoreCategory table) ─────────────────────
+
+export const getStoreCategories = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.storeId as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const store = await prisma.store.findFirst({
+      where: { id: storeId, adminstore: { user_id: userId } },
+    });
+    if (!store) return res.status(404).json({ error: 'Store not found' });
+
+    const categories = await prisma.storeCategory.findMany({
+      where: { store_id: storeId },
+      orderBy: { name: 'asc' },
+    });
+    return res.json(categories);
+  } catch (error) {
+    console.error('ERROR in getStoreCategories:', error);
+    const errMsg = error instanceof Error ? error.message : 'Internal server error';
+    return res.status(500).json({ error: errMsg });
+  }
+};
+
+export const createStoreCategory = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.storeId   as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { name, description } = req.body;
+    if (!name) return res.status(400).json({ error: 'Name is required' });
+
+    const store = await prisma.store.findFirst({
+      where: { id: storeId, adminstore: { user_id: userId } },
+    });
+    if (!store) return res.status(404).json({ error: 'Store not found' });
+
+    const newCategory = await prisma.storeCategory.create({
+      data: {
+        name,
+        description: description || '',
+        store_id: storeId,
+      },
+    });
+    return res.status(201).json(newCategory);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const updateStoreCategory = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.storeId as string, 10);
+    const categoryId = parseInt(req.params.categoryId as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { name, description } = req.body;
+    if (!name) return res.status(400).json({ error: 'Name is required' });
+
+    const store = await prisma.store.findFirst({
+      where: { id: storeId, adminstore: { user_id: userId } },
+    });
+    if (!store) return res.status(404).json({ error: 'Store not found' });
+
+    const existing = await prisma.storeCategory.findFirst({
+      where: { id: categoryId, store_id: storeId },
+    });
+    if (!existing) return res.status(404).json({ error: 'Category not found' });
+
+    const updated = await prisma.storeCategory.update({
+      where: { id: categoryId },
+      data: { name, description },
+    });
+    return res.json(updated);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const deleteStoreCategory = async (req: AuthRequest, res: Response) => {
+  try {
+    const storeId = parseInt(req.params.storeId   as string, 10);
+    const categoryId = parseInt(req.params.categoryId as string, 10);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const store = await prisma.store.findFirst({
+      where: { id: storeId, adminstore: { user_id: userId } },
+    });
+    if (!store) return res.status(404).json({ error: 'Store not found' });
+
+    const existing = await prisma.storeCategory.findFirst({
+      where: { id: categoryId, store_id: storeId },
+    });
+    if (!existing) return res.status(404).json({ error: 'Category not found' });
+
+    await prisma.storeCategory.delete({ where: { id: categoryId } });
+    return res.status(204).send();
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Internal server error' });
   }
 };
 

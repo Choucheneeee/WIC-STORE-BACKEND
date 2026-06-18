@@ -2,9 +2,9 @@ import { Response } from 'express';
 import prisma from '../db';
 import { AuthRequest } from '../middleware/auth.middleware';
 
-// ─── Helper: resolve employee + storeId from JWT user id ─────────────────────
-async function getEmployeeRecord(userId: number) {
-  const employee = await prisma.employee.findFirst({
+// ─── Helper: get all active employee records for a user ───────────────────────
+async function getAllEmployeeStores(userId: number) {
+  return prisma.employee.findMany({
     where: { user_id: userId, is_active: true },
     select: {
       id: true,
@@ -13,13 +13,77 @@ async function getEmployeeRecord(userId: number) {
       position: true,
       phone: true,
       store_id: true,
-      store: {
-        select: { id: true, name: true, ville: true },
-      },
+      store: { select: { id: true, name: true, ville: true, is_active: true } },
     },
+    orderBy: { id: 'asc' },
   });
-  return employee;
 }
+
+// ─── Helper: resolve the active employee record for a given store ─────────────
+// storeId comes from the request (query param or header).
+// If omitted and the employee belongs to exactly one store, that store is used.
+// Returns null if the employee has no access to the requested store.
+async function resolveEmployeeStore(
+  userId: number,
+  storeId?: number
+): Promise<{
+  id: number;
+  nom: string;
+  prenom: string;
+  position: string | null;
+  phone: string | null;
+  store_id: number;
+  store: { id: number; name: string; ville: string | null };
+} | null> {
+  const records = await getAllEmployeeStores(userId);
+  if (records.length === 0) return null;
+
+  if (storeId) {
+    return records.find(r => r.store_id === storeId) ?? null;
+  }
+
+  // No storeId provided — auto-select if only one option
+  if (records.length === 1) return records[0];
+
+  // Multiple stores, no selection → caller must handle
+  return null;
+}
+
+// ─── Helper: parse storeId from query or header ───────────────────────────────
+function parseStoreId(req: AuthRequest): number | undefined {
+  const raw = (req.query.storeId as string) || (req.headers['x-store-id'] as string);
+  if (!raw) return undefined;
+  const n = parseInt(raw, 10);
+  return isNaN(n) ? undefined : n;
+}
+
+// ─── GET /api/employee/stores ─────────────────────────────────────────────────
+// Returns all stores the authenticated employee has access to.
+export const getEmployeeStores = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const records = await getAllEmployeeStores(userId);
+    if (records.length === 0) {
+      return res.status(404).json({ success: false, message: 'No active store assignments found' });
+    }
+
+    const stores = records.map(r => ({
+      employeeId: r.id,
+      storeId:    r.store_id,
+      name:       r.store.name,
+      ville:      r.store.ville,
+      is_active:  r.store.is_active,
+      position:   r.position,
+    }));
+
+    return res.status(200).json({ success: true, data: stores });
+  } catch (error) {
+    console.error('getEmployeeStores error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
 
 // ─── GET /api/employee/me ─────────────────────────────────────────────────────
 export const getEmployeeMe = async (req: AuthRequest, res: Response) => {
@@ -27,43 +91,54 @@ export const getEmployeeMe = async (req: AuthRequest, res: Response) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
-    const employee = await getEmployeeRecord(userId);
-    if (!employee) {
+    const records = await getAllEmployeeStores(userId);
+    if (records.length === 0) {
       return res.status(404).json({ success: false, message: 'Employee record not found' });
     }
 
-    return res.status(200).json({ success: true, data: employee });
+    return res.status(200).json({ success: true, data: records });
   } catch (error) {
     console.error('getEmployeeMe error:', error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
 
-// ─── GET /api/employee/dashboard ─────────────────────────────────────────────
+// ─── GET /api/employee/dashboard?storeId=X ────────────────────────────────────
 export const getEmployeeDashboard = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
-    const employee = await getEmployeeRecord(userId);
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
+
     if (!employee) {
+      const records = await getAllEmployeeStores(userId);
+      if (records.length > 1) {
+        // Multiple stores, none selected — tell the frontend to show the picker
+        return res.status(200).json({
+          success: true,
+          requiresStoreSelection: true,
+          data: null,
+        });
+      }
       return res.status(404).json({ success: false, message: 'Employee record not found' });
     }
 
-    const storeId = employee.store_id;
-
+    const sid = employee.store_id;
     const [totalProducts, inStock, outOfStock] = await Promise.all([
-      prisma.product.count({ where: { store_id: storeId } }),
-      prisma.product.count({ where: { store_id: storeId, stock: { gt: 0 } } }),
-      prisma.product.count({ where: { store_id: storeId, stock: 0 } }),
+      prisma.product.count({ where: { store_id: sid, deleted_at: null } }),
+      prisma.product.count({ where: { store_id: sid, deleted_at: null, stock: { gt: 0 } } }),
+      prisma.product.count({ where: { store_id: sid, deleted_at: null, stock: 0 } }),
     ]);
 
     return res.status(200).json({
       success: true,
+      requiresStoreSelection: false,
       data: {
         employee: {
-          id: employee.id,
-          name: `${employee.prenom} ${employee.nom}`.trim(),
+          id:       employee.id,
+          name:     `${employee.prenom} ${employee.nom}`.trim(),
           position: employee.position,
         },
         store: employee.store,
@@ -76,37 +151,33 @@ export const getEmployeeDashboard = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// ─── GET /api/employee/products ───────────────────────────────────────────────
+// ─── GET /api/employee/products?storeId=X ─────────────────────────────────────
 export const getEmployeeProducts = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
-    const employee = await getEmployeeRecord(userId);
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
     if (!employee) {
-      return res.status(404).json({ success: false, message: 'Employee record not found' });
+      return res.status(400).json({
+        success: false,
+        message: 'Store selection required. Pass ?storeId=X',
+      });
     }
 
     const products = await prisma.product.findMany({
-      where: { store_id: employee.store_id },
+      where: { store_id: employee.store_id, deleted_at: null },  // exclude soft-deleted
       select: {
-        id: true,
-        name: true,
-        description: true,
-        price: true,
-        stock: true,
-        image: true,
-        created_at: true,
+        id: true, name: true, description: true,
+        price: true, stock: true, image: true, created_at: true,
       },
       orderBy: { name: 'asc' },
     });
 
     return res.status(200).json({
       success: true,
-      data: products.map(p => ({
-        ...p,
-        price: p.price.toString(),
-      })),
+      data: products.map(p => ({ ...p, price: p.price.toString() })),
     });
   } catch (error) {
     console.error('getEmployeeProducts error:', error);
@@ -114,38 +185,33 @@ export const getEmployeeProducts = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// ─── GET /api/employee/products/:id ──────────────────────────────────────────
+// ─── GET /api/employee/products/:id?storeId=X ─────────────────────────────────
 export const getEmployeeProductById = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
     const productId = parseInt(
-      Array.isArray(req.params.id) ? req.params.id[0] : req.params.id,
-      10
+      Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10
     );
     if (isNaN(productId)) {
       return res.status(400).json({ success: false, message: 'Invalid product ID' });
     }
 
-    const employee = await getEmployeeRecord(userId);
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
     if (!employee) {
-      return res.status(404).json({ success: false, message: 'Employee record not found' });
+      return res.status(400).json({
+        success: false,
+        message: 'Store selection required. Pass ?storeId=X',
+      });
     }
 
     const product = await prisma.product.findFirst({
-      where: {
-        id: productId,
-        store_id: employee.store_id, // enforce store isolation
-      },
+      where: { id: productId, store_id: employee.store_id, deleted_at: null },
       select: {
-        id: true,
-        name: true,
-        description: true,
-        price: true,
-        stock: true,
-        image: true,
-        created_at: true,
+        id: true, name: true, description: true, price: true,
+        stock: true, image: true, created_at: true,
         store: { select: { id: true, name: true, ville: true } },
       },
     });
@@ -156,10 +222,7 @@ export const getEmployeeProductById = async (req: AuthRequest, res: Response) =>
 
     return res.status(200).json({
       success: true,
-      data: {
-        ...product,
-        price: product.price.toString(),
-      },
+      data: { ...product, price: product.price.toString() },
     });
   } catch (error) {
     console.error('getEmployeeProductById error:', error);
@@ -167,25 +230,24 @@ export const getEmployeeProductById = async (req: AuthRequest, res: Response) =>
   }
 };
 
-// ─── POST /api/employee/products ─────────────────────────────────────────────
-// Creates a product for the authenticated employee's own store.
-// storeId is resolved server-side — the client never sends it.
+// ─── POST /api/employee/products?storeId=X ────────────────────────────────────
 export const createEmployeeProduct = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
-    // Resolve employee's store
-    const employee = await getEmployeeRecord(userId);
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
     if (!employee) {
-      return res.status(404).json({ success: false, message: 'Employee record not found' });
+      return res.status(400).json({
+        success: false,
+        message: 'Store selection required. Pass ?storeId=X',
+      });
     }
 
-    const storeId = employee.store_id;
     const { name, price, stock, description } = req.body;
     const imageFile = (req as any).file as Express.Multer.File | undefined;
 
-    // Validation
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
       return res.status(400).json({ success: false, message: 'Product name is required' });
     }
@@ -198,11 +260,8 @@ export const createEmployeeProduct = async (req: AuthRequest, res: Response) => 
       return res.status(400).json({ success: false, message: 'Stock must be a non-negative integer' });
     }
 
-    // Handle optional image
     let imagePath: string | null = null;
-    if (imageFile) {
-      imagePath = `/uploads/products/${imageFile.filename}`;
-    }
+    if (imageFile) imagePath = `/uploads/products/${imageFile.filename}`;
 
     const product = await prisma.product.create({
       data: {
@@ -211,7 +270,7 @@ export const createEmployeeProduct = async (req: AuthRequest, res: Response) => 
         stock: parsedStock,
         description: description ? String(description).trim() : null,
         image: imagePath,
-        store_id: storeId,
+        store_id: employee.store_id,
       },
     });
 
@@ -219,18 +278,143 @@ export const createEmployeeProduct = async (req: AuthRequest, res: Response) => 
       success: true,
       message: 'Product created successfully',
       product: {
-        id: product.id,
-        name: product.name,
-        price: product.price.toString(),
-        stock: product.stock,
-        image: product.image,
-        description: product.description,
-        store_id: product.store_id,
-        created_at: product.created_at,
+        id: product.id, name: product.name,
+        price: product.price.toString(), stock: product.stock,
+        image: product.image, description: product.description,
+        store_id: product.store_id, created_at: product.created_at,
       },
     });
   } catch (error) {
     console.error('createEmployeeProduct error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── DELETE /api/employee/products/:id — soft-delete ─────────────────────────
+export const softDeleteEmployeeProduct = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const productId = parseInt(
+      Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10
+    );
+    if (isNaN(productId)) return res.status(400).json({ success: false, message: 'Invalid product ID' });
+
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
+    if (!employee) return res.status(400).json({ success: false, message: 'Store selection required. Pass ?storeId=X' });
+
+    const product = await prisma.product.findFirst({
+      where: { id: productId, store_id: employee.store_id },
+      select: { id: true, deleted_at: true },
+    });
+    if (!product)           return res.status(404).json({ success: false, message: 'Product not found' });
+    if (product.deleted_at) return res.status(409).json({ success: false, message: 'Product is already in trash' });
+
+    await prisma.product.update({ where: { id: productId }, data: { deleted_at: new Date() } });
+    return res.status(200).json({ success: true, message: 'Product moved to trash' });
+  } catch (error) {
+    console.error('softDeleteEmployeeProduct error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── GET /api/employee/products/trash?storeId=X ───────────────────────────────
+export const getEmployeeTrash = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
+    if (!employee) return res.status(400).json({ success: false, message: 'Store selection required. Pass ?storeId=X' });
+
+    const products = await prisma.product.findMany({
+      where: { store_id: employee.store_id, deleted_at: { not: null } },
+      select: { id: true, name: true, price: true, stock: true, image: true, description: true, deleted_at: true, created_at: true },
+      orderBy: { deleted_at: 'desc' },
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: products.map(p => ({ ...p, price: p.price.toString() })),
+    });
+  } catch (error) {
+    console.error('getEmployeeTrash error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── GET /api/employee/products/stats?storeId=X ───────────────────────────────
+export const getEmployeeProductStats = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
+    if (!employee) return res.status(400).json({ success: false, message: 'Store selection required. Pass ?storeId=X' });
+
+    // Get products created per day for the last 30 days
+    const products = await prisma.product.findMany({
+      where: {
+        store_id: employee.store_id,
+        deleted_at: null,
+      },
+      select: { created_at: true },
+      orderBy: { created_at: 'asc' },
+    });
+
+    // Group by date (YYYY-MM-DD)
+    const statsMap: Record<string, number> = {};
+    for (const p of products) {
+      const dateKey = p.created_at.toISOString().split('T')[0];
+      statsMap[dateKey] = (statsMap[dateKey] || 0) + 1;
+    }
+
+    // Convert to array for chart
+    const stats = Object.entries(statsMap).map(([date, count]) => ({
+      date,
+      productsCreated: count,
+    }));
+
+    return res.status(200).json({
+      success: true,
+      data: stats,
+    });
+  } catch (error) {
+    console.error('getEmployeeProductStats error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── PATCH /api/employee/products/:id/restore?storeId=X ──────────────────────
+export const restoreEmployeeProduct = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const productId = parseInt(
+      Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10
+    );
+    if (isNaN(productId)) return res.status(400).json({ success: false, message: 'Invalid product ID' });
+
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
+    if (!employee) return res.status(400).json({ success: false, message: 'Store selection required. Pass ?storeId=X' });
+
+    const product = await prisma.product.findFirst({
+      where: { id: productId, store_id: employee.store_id },
+      select: { id: true, deleted_at: true },
+    });
+    if (!product)            return res.status(404).json({ success: false, message: 'Product not found' });
+    if (!product.deleted_at) return res.status(409).json({ success: false, message: 'Product is not in trash' });
+
+    await prisma.product.update({ where: { id: productId }, data: { deleted_at: null } });
+    return res.status(200).json({ success: true, message: 'Product restored successfully' });
+  } catch (error) {
+    console.error('restoreEmployeeProduct error:', error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };

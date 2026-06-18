@@ -4,10 +4,15 @@ import { requireEmployee } from '../middleware/employee.middleware';
 import { upload } from '../middleware/upload.middleware';
 import {
   getEmployeeMe,
+  getEmployeeStores,
   getEmployeeDashboard,
   getEmployeeProducts,
   getEmployeeProductById,
   createEmployeeProduct,
+  softDeleteEmployeeProduct,
+  getEmployeeTrash,
+  restoreEmployeeProduct,
+  getEmployeeProductStats,
 } from '../controllers/employee.controller';
 
 const router = Router();
@@ -16,10 +21,14 @@ const router = Router();
 router.use(auth, requireEmployee);
 
 router.get('/me',                                  getEmployeeMe);
+router.get('/stores',                              getEmployeeStores);
 router.get('/dashboard',                           getEmployeeDashboard);
+router.get('/products/trash',                      getEmployeeTrash);          // must be before /products/:id
+router.get('/products/stats',                       getEmployeeProductStats);
 router.get('/products',                            getEmployeeProducts);
 router.get('/products/:id',                        getEmployeeProductById);
-// POST — auth + requireEmployee already applied above; multer processes the file
 router.post('/products', upload.single('image'),   createEmployeeProduct);
+router.delete('/products/:id',                     softDeleteEmployeeProduct);
+router.patch('/products/:id/restore',              restoreEmployeeProduct);
 
 export default router;

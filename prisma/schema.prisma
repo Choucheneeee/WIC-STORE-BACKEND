@@ -106,11 +106,13 @@ model Product {
   store_id   Int
   created_at DateTime           @default(now())
   updated_at DateTime           @updatedAt
+  deleted_at DateTime?          // null = active, non-null = soft-deleted
   promotions ProductPromotion[]
 
   store Store @relation(fields: [store_id], references: [id], onDelete: Cascade)
 
   @@index([store_id])
+  @@index([deleted_at])
   @@map("product")
 }
 

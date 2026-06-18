@@ -347,12 +347,136 @@ export const createAdminStoreHandler = async (req: Request, res: Response) => {
 export const getCategoriesHandler = async (_req: Request, res: Response) => {
   try {
     const categories = await prisma.categorie.findMany({
-      select: { id: true, nom: true },
+      select: { id: true, nom: true, description: true },
       orderBy: { nom: 'asc' },
     });
     return res.status(200).json({ success: true, data: categories });
   } catch (error) {
     console.error('getCategories error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── POST /api/admin/categories — create new category ────────────────────────
+export const createCategoryHandler = async (req: Request, res: Response) => {
+  try {
+    const { nom, description } = req.body as { nom?: string; description?: string };
+
+    if (!nom || !String(nom).trim()) {
+      return res.status(400).json({ success: false, message: 'Category name is required' });
+    }
+
+    const trimmedNom = String(nom).trim();
+
+    // Check for duplicate category name
+    const existing = await prisma.categorie.findFirst({
+      where: { nom: trimmedNom },
+    });
+
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'Category with this name already exists' });
+    }
+
+    const category = await prisma.categorie.create({
+      data: {
+        nom: trimmedNom,
+        description: description ? String(description).trim() : '',
+      },
+    });
+
+    return res.status(201).json({ success: true, data: category });
+  } catch (error) {
+    console.error('createCategory error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── PUT /api/admin/categories/:id — update existing category ─────────────────
+export const updateCategoryHandler = async (req: Request, res: Response) => {
+  try {
+    const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid category ID' });
+    }
+
+    const { nom, description } = req.body as { nom?: string; description?: string };
+
+    // Check if category exists
+    const category = await prisma.categorie.findUnique({
+      where: { id },
+    });
+    if (!category) {
+      return res.status(404).json({ success: false, message: 'Category not found' });
+    }
+
+    const updateData: any = {};
+    if (nom !== undefined) {
+      const trimmedNom = String(nom).trim();
+      if (!trimmedNom) {
+        return res.status(400).json({ success: false, message: 'Category name cannot be empty' });
+      }
+
+      // Check for duplicate name with other categories
+      const existing = await prisma.categorie.findFirst({
+        where: { nom: trimmedNom, NOT: { id } },
+      });
+      if (existing) {
+        return res.status(409).json({ success: false, message: 'Category with this name already exists' });
+      }
+
+      updateData.nom = trimmedNom;
+    }
+
+    if (description !== undefined) {
+      updateData.description = String(description).trim();
+    }
+
+    const updated = await prisma.categorie.update({
+      where: { id },
+      data: updateData,
+    });
+
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    console.error('updateCategory error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── DELETE /api/admin/categories/:id — delete category (only if unused) ──────
+export const deleteCategoryHandler = async (req: Request, res: Response) => {
+  try {
+    const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid category ID' });
+    }
+
+    // Check if category exists
+    const category = await prisma.categorie.findUnique({
+      where: { id },
+    });
+    if (!category) {
+      return res.status(404).json({ success: false, message: 'Category not found' });
+    }
+
+    // Check if category is used by any stores
+    const storeCount = await prisma.store.count({
+      where: { categorie_id: id },
+    });
+    if (storeCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Cannot delete category — it's used by ${storeCount} store(s)`,
+      });
+    }
+
+    await prisma.categorie.delete({
+      where: { id },
+    });
+
+    return res.status(200).json({ success: true, message: 'Category deleted successfully' });
+  } catch (error) {
+    console.error('deleteCategory error:', error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };

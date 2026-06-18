@@ -10,6 +10,9 @@ import {
   getAdminUserDetailsHandler,
   createAdminStoreHandler,
   getCategoriesHandler,
+  createCategoryHandler,
+  updateCategoryHandler,
+  deleteCategoryHandler,
 } from '../controllers/admin.controller';
 import { getAnalyticsHandler } from '../controllers/analytics.controller';
 import { auth } from '../middleware/auth.middleware';
@@ -25,6 +28,9 @@ router.use(auth);
 router.get('/dashboard/stats',     requirePermission('VIEW_ADMIN_DASHBOARD'), getDashboardStatsHandler);
 router.get('/dashboard/analytics', requirePermission('VIEW_ADMIN_DASHBOARD'), getAnalyticsHandler);
 router.get('/categories',          requirePermission('VIEW_ADMIN_DASHBOARD'), getCategoriesHandler);
+router.post('/categories',         requirePermission('VIEW_ADMIN_DASHBOARD'), createCategoryHandler);
+router.put('/categories/:id',      requirePermission('VIEW_ADMIN_DASHBOARD'), updateCategoryHandler);
+router.delete('/categories/:id',   requirePermission('VIEW_ADMIN_DASHBOARD'), deleteCategoryHandler);
 router.get('/stores',              requirePermission('VIEW_ADMIN_DASHBOARD'), getAdminStoresHandler);
 router.post('/stores',             requirePermission('VIEW_ADMIN_DASHBOARD'), createAdminStoreHandler);
 router.get('/stores/:id',          requirePermission('VIEW_ADMIN_DASHBOARD'), getAdminStoreByIdHandler);

@@ -7,7 +7,7 @@ services:
       MYSQL_ROOT_PASSWORD: H@iGhT_Str0ng_Pass!92   # 🔐 move to .env for production
       MYSQL_DATABASE: wic-store
     ports:
-      - "3306:3306"
+      - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
@@ -28,6 +28,7 @@ services:
     environment:
       PMA_HOST: mysql
       MYSQL_ROOT_PASSWORD: H@iGhT_Str0ng_Pass!92
+      PMA_ABSOLUTE_URI: http://wic-mobile.com/phpmyadmin/
     depends_on:
       - mysql
     networks:

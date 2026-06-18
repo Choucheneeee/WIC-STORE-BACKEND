@@ -58,16 +58,8 @@ export const getProductsByStore = async (req: AuthenticatedRequest, res: Respons
 
     const products = await prisma.product.findMany({
       where: { store_id: storeId },
-      select: {
-        id: true,
-        name: true,
-        price: true,
-        stock: true,
-        description: true,
-        image: true,
-        store_id: true,
-        created_at: true,
-      },
+      include: { category: true }, // ← include category
+      orderBy: { created_at: 'desc' },
     });
 
     res.json(products);
@@ -81,9 +73,12 @@ export const getProductsByStore = async (req: AuthenticatedRequest, res: Respons
 export const createProduct = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const storeId = parseInt(req.params.storeId as string);
-    const { name, price, stock, description } = req.body;
+    const { name, price, stock, description,categoryId } = req.body;
     const userId = req.user?.id;    // populated by auth middleware
     const imageFile = req.file;     // populated by multer middleware
+
+    console.log('Received product creation request:',req.body)
+    console.log('categoryId received:', categoryId);
 
     // 1. Guard: auth middleware guarantees userId, but be explicit
     if (!userId) {
@@ -118,6 +113,7 @@ export const createProduct = async (req: AuthenticatedRequest, res: Response) =>
       return res.status(404).json({ message: 'Store not found' });
     }
 
+
     // 4. Authorization: user must own the store or be an active employee
     const authorized = await canManageStore(userId, storeId);
     if (!authorized) {
@@ -139,6 +135,7 @@ export const createProduct = async (req: AuthenticatedRequest, res: Response) =>
         description: description ? (description as string).trim() : null,
         image: imagePath,
         store_id: storeId,
+        category_id: categoryId ? parseInt(categoryId) : null,
       },
     });
 

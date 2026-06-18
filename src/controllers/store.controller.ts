@@ -298,24 +298,96 @@ export const getstoretemplate = async (req: AuthRequest, res: Response) => {
   try {
     const storeId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!storeId) return res.status(400).json({ error: 'Missing store ID' });
-    
-    // Convert to number if your store.id is Int
     const storeIdNum = parseInt(storeId, 10);
     if (isNaN(storeIdNum)) return res.status(400).json({ error: 'Invalid store ID' });
 
     const tempStore = await prisma.tempStore.findFirst({
       where: { store_id: storeIdNum, is_active: true },
-      select: { template_id: true, color_config: true,json_config: true,data_config: true },   // only get the template_id and color_config
+      select: {
+        template_id: true,
+        color_config: true,
+        json_config: true,
+        data_config: true,
+      },
     });
 
     if (!tempStore) {
-      // No active template – return null (not an error)
       return res.status(200).json({ templateId: null });
     }
 
-    console.log('Active template found for store', storeIdNum, 'Template:', tempStore);
+    // Fetch store's products (with category)
+    const products = await prisma.product.findMany({
+      where: { store_id: storeIdNum },
+      include: { category: true },
+      orderBy: { created_at: 'desc' },
+    });
 
-    res.status(200).json({ templateId: tempStore.template_id ,message: 'Active template found for this store' ,design: tempStore.color_config,json_config: tempStore.json_config,data_config: tempStore.data_config});
+    const formattedProducts = products.map(p => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      price: Number(p.price),
+      stock: p.stock,
+      image: p.image,
+      category: p.category ? { id: p.category.id, name: p.category.name } : null,
+    }));
+
+    // 1. Fetch store categories with their products
+    const storeCategories = await prisma.storeCategory.findMany({
+      where: { store_id: storeIdNum },
+      include: { products: true },
+    });
+
+    // 2. Build menu_categories array
+    const menuCategories: any[] = [];
+
+    storeCategories.forEach(cat => {
+      const items = cat.products.map(p => ({
+        name: p.name,
+        description: p.description || '',
+        price: `${Number(p.price)} TND`,   // format as needed
+      }));
+      if (items.length > 0) {
+        menuCategories.push({
+          name: cat.name,
+          leftImage: null,   // you could add an 'image' field to StoreCategory later
+          rightImage: null,
+          items,
+        });
+      }
+    });
+
+    // 3. Add uncategorized products (if any)
+    const uncategorized = products.filter(p => !p.category_id);
+    if (uncategorized.length > 0) {
+      menuCategories.push({
+        name: 'Menu',
+        leftImage: null,
+        rightImage: null,
+        items: uncategorized.map(p => ({
+          name: p.name,
+          description: p.description || '',
+          price: `${Number(p.price)} TND`,
+        })),
+      });
+    }
+
+    // 4. Cast data_config to object and inject all product‑related data
+    const dataConfig = (tempStore.data_config as any) || {};
+    dataConfig.products = {
+      ...(dataConfig.products || {}),
+      items: formattedProducts,
+    };
+    dataConfig.featured_products = formattedProducts;
+    dataConfig.coffees = formattedProducts;
+    dataConfig.menu_categories = menuCategories;   // <-- new injection
+
+    return res.status(200).json({
+      templateId: tempStore.template_id,
+      design: tempStore.color_config,
+      json_config: tempStore.json_config,
+      data_config: dataConfig,
+    });
   } catch (error) {
     console.error('Error retrieving template:', error);
     res.status(500).json({ error: 'Internal server error' });

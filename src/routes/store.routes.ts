@@ -20,6 +20,7 @@ import {
   createStoreCategory,
   updateStoreCategory,
   deleteStoreCategory,
+  getPublicStore,
 } from '../controllers/store.controller';
 import { auth } from '../middleware/auth.middleware';
 
@@ -76,5 +77,6 @@ router.get('/stores/:storeId/categories', auth, getStoreCategories);
 router.post('/stores/:storeId/categories', auth, createStoreCategory);
 router.put('/stores/:storeId/categories/:categoryId', auth, updateStoreCategory);
 router.delete('/stores/:storeId/categories/:categoryId', auth, deleteStoreCategory);
+router.get('/public/store/:subdomain', getPublicStore);
 
 export default router;

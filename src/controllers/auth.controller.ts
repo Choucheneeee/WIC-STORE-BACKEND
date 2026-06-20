@@ -123,6 +123,21 @@ export const login = async (req: Request, res: Response) => {
     // Get adminstore (where phone is now stored)
     const adminstore = user.adminstores && user.adminstores.length > 0 ? user.adminstores[0] : null;
 
+    // For store employees, also fetch their employee record
+    let employeeInfo = null;
+    if (user.user_type === 'store_employee') {
+      employeeInfo = await prisma.employee.findFirst({
+        where: { user_id: user.id, is_active: true },
+        select: {
+          id: true,
+          nom: true,
+          prenom: true,
+          position: true,
+          store_id: true,
+        },
+      });
+    }
+
     // Create token
     const token = jwt.sign(
       { 
@@ -149,7 +164,8 @@ export const login = async (req: Request, res: Response) => {
         nom: adminstore.nom,
         prenom: adminstore.prenom,
         phone: adminstore.phone
-      } : null
+      } : null,
+      employee: employeeInfo,
     });
 
   } catch (error: any) {

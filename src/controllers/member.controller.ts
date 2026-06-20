@@ -3,6 +3,7 @@ import prisma from '../db';
 import { canManageStore } from '../utils/storeAccess';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
+import { sendEmployeeInviteEmail } from '../services/email.service';
 
 // Helper: map frontend role to DB user.role
 function mapRoleToDbRole(role: string): string {
@@ -81,9 +82,13 @@ export const getMembers = async (req: Request, res: Response) => {
 };
 
 // POST /api/stores/:storeId/members
-// Helper to generate a random password (16 chars)
+// Helper to generate a readable temporary password (10 chars)
 function generateRandomPassword(): string {
-  return crypto.randomBytes(16).toString('hex');
+  // Use letters + digits only (no ambiguous characters) for readability in email
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from(crypto.randomBytes(10))
+    .map(b => chars[b % chars.length])
+    .join('');
 }
 
 export const createMember = async (req: Request, res: Response) => {
@@ -115,19 +120,24 @@ export const createMember = async (req: Request, res: Response) => {
       return res.status(404).json({ message: 'Store not found' });
     }
 
-    // Find or create user by email
+    // Decide whether to create a new user or reuse an existing one.
+    // Track whether this is a brand-new account so we know whether to send the email.
     let user = await prisma.user.findUnique({ where: { email } });
+    let isNewUser = false;
+    // clearTextPassword is only set for new users — needed for the invite email.
+    let clearTextPassword: string | null = null;
+
     if (!user) {
-      // Auto-create user with a random password
-      const randomPassword = generateRandomPassword();
-      const hashedPassword = await bcrypt.hash(randomPassword, 12);
-      const dbRole = mapRoleToDbRole(role); // 'STORE_ADMIN', 'MANAGER', or 'USER'
+      isNewUser = true;
+      clearTextPassword = generateRandomPassword();
+      const hashedPassword = await bcrypt.hash(clearTextPassword, 12);
+      const dbRole = mapRoleToDbRole(role);
       user = await prisma.user.create({
         data: {
           email,
           password: hashedPassword,
           role: dbRole,
-          user_type: 'store_employee', // or 'user' based on your logic
+          user_type: 'store_employee',
         },
       });
     }
@@ -145,10 +155,7 @@ export const createMember = async (req: Request, res: Response) => {
     const prenom = nameParts[0];
     const nom = nameParts.slice(1).join(' ') || '';
 
-    // Create employee
-    // NOTE: Cast to `any` on data + result is a temporary workaround because the
-    // Prisma generated client is stale and doesn't yet include the `phone` field
-    // on Employee. Run `npx prisma generate` to remove these casts.
+    // Create employee record
     const employee = await (prisma.employee.create as any)({
       data: {
         store_id: storeId,
@@ -172,7 +179,7 @@ export const createMember = async (req: Request, res: Response) => {
       user: { email: string; role: string; created_at: Date };
     };
 
-    // Update user role if it changed (e.g., from previous role to the new one)
+    // Update user role if it changed
     const expectedDbRole = mapRoleToDbRole(role);
     if (user.role !== expectedDbRole) {
       await prisma.user.update({
@@ -181,7 +188,33 @@ export const createMember = async (req: Request, res: Response) => {
       });
     }
 
-    // Return created member in frontend format
+    // ── Send invitation email ────────────────────────────────────────────────
+    // Only for brand-new accounts (we have the clear-text password).
+    // Existing users already know their credentials.
+    let emailStatus: 'sent' | 'failed' | 'skipped' = 'skipped';
+    let emailWarning: string | undefined;
+
+    console.log("isNewUser!",isNewUser)
+    console.log("clearTextPassword",clearTextPassword)
+    if (isNewUser && clearTextPassword) {
+      try {
+        console.log("i will sent email")
+        await sendEmployeeInviteEmail({
+          employeeName: name.trim(),
+          email,
+          temporaryPassword: clearTextPassword,
+          storeName: store.name,
+        });
+        emailStatus = 'sent';
+        console.log(`[createMember] Invite email sent to ${email}`);
+      } catch (emailErr) {
+        emailStatus = 'failed';
+        emailWarning = 'Employee created but email could not be sent.';
+        console.error('[createMember] Email send failed:', emailErr);
+      }
+    }
+
+    // Build response — never expose password hashes
     const newMember = {
       id: employee.id,
       name: `${employee.prenom} ${employee.nom}`.trim(),
@@ -192,7 +225,18 @@ export const createMember = async (req: Request, res: Response) => {
       created_at: employee.user.created_at,
     };
 
-    res.status(201).json(newMember);
+    const message =
+      emailStatus === 'sent'
+        ? 'Employee created and credentials sent by email.'
+        : emailStatus === 'failed'
+        ? (emailWarning ?? 'Employee created but email could not be sent.')
+        : 'Employee created successfully.';
+
+    return res.status(201).json({
+      ...newMember,
+      message,
+      emailStatus,
+    });
   } catch (error) {
     console.error('Create member error:', error);
     res.status(500).json({ message: 'Internal server error' });

@@ -14,10 +14,19 @@ import {
   getContent,
   updateContent,
   updateStoreSettings,
+  updateTempStoreImages,
+  updateDataConfig,
+  getStoreCategories,
+  createStoreCategory,
+  updateStoreCategory,
+  deleteStoreCategory,
+  getPublicStore,
 } from '../controllers/store.controller';
 import { auth } from '../middleware/auth.middleware';
 
 const router = Router();
+
+
 
 // ─── Existing routes (untouched) ─────────────────────────────────────────────
 router.post('/createStore', createStore);
@@ -25,6 +34,8 @@ router.get('/mystores', mystore);
 router.get('/mystore/:id', storebyid);
 router.post('/select/:id', selectstoretemplate);
 router.get('/:id/template', getstoretemplate);
+
+router.put('/:id/data-config', auth, updateDataConfig);
 
 // ─── Template / design / layout ──────────────────────────────────────────────
 // PUT /api/store/:id/design   — save color/typography/spacing/effects/buttons
@@ -56,5 +67,16 @@ router.put('/:id/content', auth, updateContent);
 // PUT  /api/store/:id/settings
 router.put('/:id/settings', auth, updateStoreSettings);
 
+
+router.put('/:id/tempstore/images', auth, updateTempStoreImages);
+
+
+
+// ─── Store categories ───────────────────────────────────────────────────────
+router.get('/stores/:storeId/categories', auth, getStoreCategories);
+router.post('/stores/:storeId/categories', auth, createStoreCategory);
+router.put('/stores/:storeId/categories/:categoryId', auth, updateStoreCategory);
+router.delete('/stores/:storeId/categories/:categoryId', auth, deleteStoreCategory);
+router.get('/public/store/:subdomain', getPublicStore);
 
 export default router;

@@ -38,8 +38,9 @@ export const getProductsByStore = async (req: AuthenticatedRequest, res: Respons
     if (!(await canManageStore(userId, storeId))) return res.status(403).json({ message: 'Access denied' });
 
     const products = await prisma.product.findMany({
-      where: { store_id: storeId, deleted_at: null },
-      select: { id: true, name: true, price: true, stock: true, description: true, image: true, store_id: true, created_at: true },
+      where: { store_id: storeId },
+      include: { category: true }, // ← include category
+      orderBy: { created_at: 'desc' },
     });
     res.json(products);
   } catch (error) {
@@ -51,15 +52,30 @@ export const getProductsByStore = async (req: AuthenticatedRequest, res: Respons
 // ─── POST /api/product/:storeId/products — protected ─────────────────────────
 export const createProduct = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const storeId   = parseInt(parseParam(req.params.storeId));
-    const { name, price, stock, description } = req.body;
-    const userId    = req.user?.id;
-    const imageFile = req.file;
+    const storeId = parseInt(req.params.storeId as string);
+    const { name, price, stock, description,categoryId } = req.body;
+    const userId = req.user?.id;    // populated by auth middleware
+    const imageFile = req.file;     // populated by multer middleware
 
-    if (!userId)         return res.status(401).json({ message: 'Unauthorized' });
-    if (isNaN(storeId))  return res.status(400).json({ message: 'Invalid store ID' });
-    if (!name || typeof name !== 'string' || name.trim().length === 0) return res.status(400).json({ message: 'Product name is required' });
-    if (name.length > 255) return res.status(400).json({ message: 'Name must be ≤ 255 characters' });
+    console.log('Received product creation request:',req.body)
+    console.log('categoryId received:', categoryId);
+
+    // 1. Guard: auth middleware guarantees userId, but be explicit
+    if (!userId) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    if (isNaN(storeId)) {
+      return res.status(400).json({ message: 'Invalid store ID' });
+    }
+
+    // 2. Validate required fields
+    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+      return res.status(400).json({ message: 'Product name is required' });
+    }
+    if (name.length > 255) {
+      return res.status(400).json({ message: 'Name must be ≤ 255 characters' });
+    }
 
     const parsedPrice = parseFloat(price as string);
     if (isNaN(parsedPrice) || parsedPrice < 0) return res.status(400).json({ message: 'Price must be a positive number' });
@@ -70,7 +86,12 @@ export const createProduct = async (req: AuthenticatedRequest, res: Response) =>
     const store = await prisma.store.findUnique({ where: { id: storeId } });
     if (!store) return res.status(404).json({ message: 'Store not found' });
 
-    if (!(await canManageStore(userId, storeId))) return res.status(403).json({ message: 'You are not allowed to add products to this store' });
+
+    // 4. Authorization: user must own the store or be an active employee
+    const authorized = await canManageStore(userId, storeId);
+    if (!authorized) {
+      return res.status(403).json({ message: 'You are not allowed to add products to this store' });
+    }
 
     let imagePath: string | null = null;
     if (imageFile) imagePath = `/uploads/products/${imageFile.filename}`;
@@ -83,6 +104,7 @@ export const createProduct = async (req: AuthenticatedRequest, res: Response) =>
         description: description ? (description as string).trim() : null,
         image: imagePath,
         store_id: storeId,
+        category_id: categoryId ? parseInt(categoryId) : null,
       },
     });
 

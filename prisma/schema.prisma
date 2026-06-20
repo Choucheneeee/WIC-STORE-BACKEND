@@ -114,7 +114,7 @@ model Product {
   category  StoreCategory? @relation(fields: [category_id], references: [id], onDelete: SetNull)
 
   @@index([store_id])
-  @@index([deleted_at])
+ 
   @@map("product")
 }
 

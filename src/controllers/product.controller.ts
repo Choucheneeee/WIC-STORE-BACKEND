@@ -17,11 +17,11 @@ export const getProductsByID = async (req: Request, res: Response) => {
     const productId = parseInt(parseParam(req.params.productId));
     if (isNaN(productId)) return res.status(400).json({ message: 'Invalid product ID' });
 
-    const products = await prisma.product.findMany({
-      where: { id: productId, deleted_at: null },
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
       select: { id: true, name: true, price: true, stock: true, description: true, image: true, store_id: true, created_at: true },
     });
-    res.json(products);
+    res.json(product);
   } catch (error) {
     console.error('Get product by ID error:', error);
     res.status(500).json({ message: 'Internal server error' });
@@ -53,11 +53,11 @@ export const getProductsByStore = async (req: AuthenticatedRequest, res: Respons
 export const createProduct = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const storeId = parseInt(req.params.storeId as string);
-    const { name, price, stock, description,categoryId } = req.body;
+    const { name, price, stock, description, categoryId } = req.body;
     const userId = req.user?.id;    // populated by auth middleware
     const imageFile = req.file;     // populated by multer middleware
 
-    console.log('Received product creation request:',req.body)
+    console.log('Received product creation request:', req.body);
     console.log('categoryId received:', categoryId);
 
     // 1. Guard: auth middleware guarantees userId, but be explicit
@@ -85,7 +85,6 @@ export const createProduct = async (req: AuthenticatedRequest, res: Response) =>
 
     const store = await prisma.store.findUnique({ where: { id: storeId } });
     if (!store) return res.status(404).json({ message: 'Store not found' });
-
 
     // 4. Authorization: user must own the store or be an active employee
     const authorized = await canManageStore(userId, storeId);

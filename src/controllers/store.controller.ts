@@ -1,5 +1,5 @@
 import { Response } from "express";
-import { PrismaClient } from "@prisma/client";
+import prisma from "../db";
 import { AuthRequest } from "../middleware/auth.middleware";
 import jwt from "jsonwebtoken";
 import {
@@ -20,8 +20,6 @@ import {
   UpdateSubdomainBody,
   UpdateContentBody,
 } from "../types/store.types";
-
-const prisma = new PrismaClient();
 
 export const selectstoretemplate = async (req: AuthRequest, res: Response) => {
   try {

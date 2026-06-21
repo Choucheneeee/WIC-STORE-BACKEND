@@ -845,8 +845,15 @@ export const getStoreCategories = async (req: AuthRequest, res: Response) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
+    // Check if user is either an admin of the store OR an employee of the store
     const store = await prisma.store.findFirst({
-      where: { id: storeId, adminstore: { user_id: userId } },
+      where: {
+        id: storeId,
+        OR: [
+          { adminstore: { user_id: userId } },
+          { employees: { some: { user_id: userId } } }
+        ]
+      },
     });
     if (!store) return res.status(404).json({ error: 'Store not found' });
 
@@ -866,14 +873,31 @@ export const createStoreCategory = async (req: AuthRequest, res: Response) => {
   try {
     const storeId = parseInt(req.params.storeId   as string, 10);
     const userId = req.user?.id;
+    console.log('DEBUG createStoreCategory: received storeId:', storeId);
+    console.log('DEBUG createStoreCategory: userId from req.user:', userId);
+    
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
     const { name, description } = req.body;
     if (!name) return res.status(400).json({ error: 'Name is required' });
 
+    // First, let's just get the store without any filters to confirm it exists
+    const storeExists = await prisma.store.findUnique({ where: { id: storeId } });
+    console.log('DEBUG createStoreCategory: storeExists:', storeExists);
+
+    // Check if user is either an admin of the store OR an employee of the store
     const store = await prisma.store.findFirst({
-      where: { id: storeId, adminstore: { user_id: userId } },
+      where: {
+        id: storeId,
+        OR: [
+          { adminstore: { user_id: userId } },
+          { employees: { some: { user_id: userId } } }
+        ]
+      },
+      include: { adminstore: true, employees: true } // Include to debug
     });
+    console.log('DEBUG createStoreCategory: store query result:', store);
+    
     if (!store) return res.status(404).json({ error: 'Store not found' });
 
     const newCategory = await prisma.storeCategory.create({
@@ -900,8 +924,15 @@ export const updateStoreCategory = async (req: AuthRequest, res: Response) => {
     const { name, description } = req.body;
     if (!name) return res.status(400).json({ error: 'Name is required' });
 
+    // Check if user is either an admin of the store OR an employee of the store
     const store = await prisma.store.findFirst({
-      where: { id: storeId, adminstore: { user_id: userId } },
+      where: {
+        id: storeId,
+        OR: [
+          { adminstore: { user_id: userId } },
+          { employees: { some: { user_id: userId } } }
+        ]
+      },
     });
     if (!store) return res.status(404).json({ error: 'Store not found' });
 
@@ -928,8 +959,15 @@ export const deleteStoreCategory = async (req: AuthRequest, res: Response) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
+    // Check if user is either an admin of the store OR an employee of the store
     const store = await prisma.store.findFirst({
-      where: { id: storeId, adminstore: { user_id: userId } },
+      where: {
+        id: storeId,
+        OR: [
+          { adminstore: { user_id: userId } },
+          { employees: { some: { user_id: userId } } }
+        ]
+      },
     });
     if (!store) return res.status(404).json({ error: 'Store not found' });
 

@@ -4,7 +4,8 @@ import { AuthRequest } from '../middleware/auth.middleware';
 
 // ─── Helper: get all active employee records for a user ───────────────────────
 async function getAllEmployeeStores(userId: number) {
-  return prisma.employee.findMany({
+  console.log('DEBUG getAllEmployeeStores: called with userId:', userId);
+  const records = await prisma.employee.findMany({
     where: { user_id: userId, is_active: true },
     select: {
       id: true,
@@ -17,6 +18,8 @@ async function getAllEmployeeStores(userId: number) {
     },
     orderBy: { id: 'asc' },
   });
+  console.log('DEBUG getAllEmployeeStores: prisma query returned:', records);
+  return records;
 }
 
 // ─── Helper: resolve the active employee record for a given store ─────────────
@@ -35,17 +38,27 @@ async function resolveEmployeeStore(
   store_id: number;
   store: { id: number; name: string; ville: string | null };
 } | null> {
+  console.log('DEBUG resolveEmployeeStore: called with userId:', userId, 'and storeId:', storeId);
+  
   const records = await getAllEmployeeStores(userId);
+  console.log('DEBUG resolveEmployeeStore: getAllEmployeeStores returned:', records);
+  
   if (records.length === 0) return null;
 
   if (storeId) {
-    return records.find(r => r.store_id === storeId) ?? null;
+    const found = records.find(r => r.store_id === storeId) ?? null;
+    console.log('DEBUG resolveEmployeeStore: looking for storeId', storeId, 'found:', found);
+    return found;
   }
 
   // No storeId provided — auto-select if only one option
-  if (records.length === 1) return records[0];
+  if (records.length === 1) {
+    console.log('DEBUG resolveEmployeeStore: only one store, returning:', records[0]);
+    return records[0];
+  }
 
   // Multiple stores, no selection → caller must handle
+  console.log('DEBUG resolveEmployeeStore: multiple stores, no selection, returning null');
   return null;
 }
 
@@ -416,5 +429,147 @@ export const restoreEmployeeProduct = async (req: AuthRequest, res: Response) =>
   } catch (error) {
     console.error('restoreEmployeeProduct error:', error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── GET /api/employee/categories?storeId=X ─────────────────────────────────────
+export const getEmployeeCategories = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
+    if (!employee) {
+      return res.status(400).json({
+        success: false,
+        message: 'Store selection required. Pass ?storeId=X',
+      });
+    }
+
+    const categories = await prisma.storeCategory.findMany({
+      where: { store_id: employee.store_id },
+      orderBy: { name: 'asc' },
+    });
+
+    return res.status(200).json(categories);
+  } catch (error) {
+    console.error('getEmployeeCategories error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─── POST /api/employee/categories?storeId=X ───────────────────────────────────
+export const createEmployeeCategory = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    console.log('DEBUG createEmployeeCategory: userId:', userId);
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const storeId = parseStoreId(req);
+    console.log('DEBUG createEmployeeCategory: storeId:', storeId);
+    
+    const employee = await resolveEmployeeStore(userId, storeId);
+    console.log('DEBUG createEmployeeCategory: resolveEmployeeStore result:', employee);
+    
+    if (!employee) {
+      return res.status(400).json({
+        success: false,
+        message: 'Store selection required. Pass ?storeId=X',
+      });
+    }
+
+    const { name, description } = req.body;
+    if (!name) return res.status(400).json({ error: 'Name is required' });
+
+    const newCategory = await prisma.storeCategory.create({
+      data: {
+        name,
+        description: description || '',
+        store_id: employee.store_id,
+      },
+    });
+
+    return res.status(201).json(newCategory);
+  } catch (error) {
+    console.error('createEmployeeCategory error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// ─── PUT /api/employee/categories/:categoryId?storeId=X ─────────────────────────
+export const updateEmployeeCategory = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const categoryId = parseInt(
+      Array.isArray(req.params.categoryId) ? req.params.categoryId[0] : req.params.categoryId, 10
+    );
+    if (isNaN(categoryId)) {
+      return res.status(400).json({ error: 'Invalid category ID' });
+    }
+
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
+    if (!employee) {
+      return res.status(400).json({
+        success: false,
+        message: 'Store selection required. Pass ?storeId=X',
+      });
+    }
+
+    const { name, description } = req.body;
+    if (!name) return res.status(400).json({ error: 'Name is required' });
+
+    const existing = await prisma.storeCategory.findFirst({
+      where: { id: categoryId, store_id: employee.store_id },
+    });
+    if (!existing) return res.status(404).json({ error: 'Category not found' });
+
+    const updated = await prisma.storeCategory.update({
+      where: { id: categoryId },
+      data: { name, description: description || '' },
+    });
+
+    return res.status(200).json(updated);
+  } catch (error) {
+    console.error('updateEmployeeCategory error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// ─── DELETE /api/employee/categories/:categoryId?storeId=X ─────────────────────
+export const deleteEmployeeCategory = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const categoryId = parseInt(
+      Array.isArray(req.params.categoryId) ? req.params.categoryId[0] : req.params.categoryId, 10
+    );
+    if (isNaN(categoryId)) {
+      return res.status(400).json({ error: 'Invalid category ID' });
+    }
+
+    const storeId = parseStoreId(req);
+    const employee = await resolveEmployeeStore(userId, storeId);
+    if (!employee) {
+      return res.status(400).json({
+        success: false,
+        message: 'Store selection required. Pass ?storeId=X',
+      });
+    }
+
+    const existing = await prisma.storeCategory.findFirst({
+      where: { id: categoryId, store_id: employee.store_id },
+    });
+    if (!existing) return res.status(404).json({ error: 'Category not found' });
+
+    await prisma.storeCategory.delete({ where: { id: categoryId } });
+    return res.status(204).send();
+  } catch (error) {
+    console.error('deleteEmployeeCategory error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
   }
 };

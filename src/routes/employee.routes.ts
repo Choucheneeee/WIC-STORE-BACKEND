@@ -13,6 +13,10 @@ import {
   getEmployeeTrash,
   restoreEmployeeProduct,
   getEmployeeProductStats,
+  getEmployeeCategories,
+  createEmployeeCategory,
+  updateEmployeeCategory,
+  deleteEmployeeCategory,
 } from '../controllers/employee.controller';
 
 const router = Router();
@@ -30,5 +34,11 @@ router.get('/products/:id',                        getEmployeeProductById);
 router.post('/products', upload.single('image'),   createEmployeeProduct);
 router.delete('/products/:id',                     softDeleteEmployeeProduct);
 router.patch('/products/:id/restore',              restoreEmployeeProduct);
+
+// Employee store categories
+router.get('/categories',                          getEmployeeCategories);
+router.post('/categories',                         createEmployeeCategory);
+router.put('/categories/:categoryId',              updateEmployeeCategory);
+router.delete('/categories/:categoryId',           deleteEmployeeCategory);
 
 export default router;
